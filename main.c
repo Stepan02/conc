@@ -127,7 +127,7 @@ static int container_runtime(void *arg) {
 
     // mount devices
     for (int i = 0; i < config->devices_count; i++) {
-        // ignore disallowed devices or global policy
+        // ignore disallowed or invalid devices
         if (!config->devices[i].allow || config->devices[i].path[0] == '\0') {
             continue;
         }
@@ -784,7 +784,8 @@ static int create_container(char *argv[], int argc) {
     }
 
     // create and assign cgroup
-    if (allocate_resources(child_pid, config.ram_limit, config.cpu_limit, config.pid_limit, config.devices, config.devices_count) < 0) {
+    if (allocate_resources(child_pid, config.ram_limit, config.cpu_limit, config.pid_limit, config.devices, config.devices_count,
+        config.devices_global_allow) < 0) {
         fprintf(stderr, "allocate_resources\n");
 
         // kill child

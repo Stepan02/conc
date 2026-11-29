@@ -39,6 +39,8 @@ typedef struct {
     int sysctl_count;
     int umask;
     device_t *devices;
+    int devices_global_allow;
+    char devices_global_access[8];
     int devices_count;
     int disk_limit;
     object_t *annotations;
