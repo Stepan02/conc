@@ -55,9 +55,33 @@ static int container_runtime(void *arg) {
         _exit(1);
     }
 
+    // read bundle path if set
+    char bundle_path[PATH_MAX] = {0};
+    char container_bundle_path[PATH_MAX];
+    snprintf(container_bundle_path, sizeof(container_bundle_path), "/tmp/runner-%s/bundle-path", container_name);
+
+    // read it if the file exists
+    const int fd = open(container_bundle_path, O_RDONLY);
+    if (fd >= 0) {
+        char path_buffer[PATH_MAX] = {0};
+        const ssize_t bytes = read(fd, path_buffer, sizeof(path_buffer) - 1);
+        close(fd);
+
+        if (bytes > 0) {
+            snprintf(bundle_path, sizeof(bundle_path), "%s", path_buffer);
+        }
+    }
+
     // resolve rootfs path
+    char resolved_path[PATH_MAX * 2];
+    if (config->rootfs_path[0] == '/') {
+        snprintf(resolved_path, sizeof(resolved_path), "%s", config->rootfs_path);
+    } else {
+        snprintf(resolved_path, sizeof(resolved_path), "%s/%s", bundle_path, config->rootfs_path);
+    }
+
     char full_rootfs_path[PATH_MAX];
-    if (realpath(config->rootfs_path, full_rootfs_path) == NULL) {
+    if (realpath(resolved_path, full_rootfs_path) == NULL) {
         fprintf(stderr, "failed to resolve full rootfs path\n");
         _exit(1);
     }
@@ -522,13 +546,6 @@ static int container_runtime(void *arg) {
 }
 
 static int create_container(char *argv[], int argc) {
-    // save container name
-    if (argc > 1) {
-        snprintf(container_name, sizeof(container_name), "%s", argv[argc - 1]);
-    } else {
-        snprintf(container_name, sizeof(container_name), "%s", argv[0]);
-    }
-
     char *bundle_set_value = NULL;
     char *console_socket_path = NULL;
     char *pid_file_path = NULL;
@@ -538,6 +555,11 @@ static int create_container(char *argv[], int argc) {
         if (strcmp(argv[i], "--bundle") == 0 && i + 1 < argc) {
             bundle_set_value = argv[i + 1];
             i++; // skip path value next loop
+        }
+
+        // save container name
+        if (argv[i][0] != '-' && container_name[0] == '\0') {
+            snprintf(container_name, sizeof(container_name), "%s", argv[i]);
         }
 
         // parse console-socket flag
@@ -551,6 +573,11 @@ static int create_container(char *argv[], int argc) {
             pid_file_path = argv[i + 1];
             i++; // skip path value next loop
         }
+    }
+
+    if (container_name[0] == '\0') {
+        fprintf(stderr, "missing container name\n");
+        return 1;
     }
 
     // read container config
