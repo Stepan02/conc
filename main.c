@@ -149,6 +149,10 @@ static int container_runtime(void *arg) {
     snprintf(path, sizeof(path), "%s/dev", merged);
     mkdir(path, 0755);
 
+    // mounted devices cache
+    char mounted_devices[128][sizeof(path)];
+    int mounted_devices_count = 0;
+
     // mount devices
     for (int i = 0; i < config->devices_count; i++) {
         // ignore disallowed or invalid devices
@@ -158,9 +162,23 @@ static int container_runtime(void *arg) {
 
         snprintf(path, sizeof(path), "%s%s", merged, config->devices[i].path);
 
-        const int fd = open(path, O_WRONLY | O_CREAT, 0666);
-        if (fd != -1) {
-            close(fd);
+        // check whether the device has been already mounted
+        int mounted = 0;
+        for (int j = 0; j < mounted_devices_count; j++) {
+            if (strcmp(mounted_devices[j], path) == 0) {
+                mounted = 1;
+                break;
+            }
+        }
+
+        // do not mount already mounted devices
+        if (mounted) {
+            continue;
+        }
+
+        const int path_fd = open(path, O_WRONLY | O_CREAT, 0666);
+        if (path_fd != -1) {
+            close(path_fd);
         }
 
         if (mount(config->devices[i].path, path, NULL, MS_BIND, NULL) == -1) {
@@ -178,6 +196,12 @@ static int container_runtime(void *arg) {
         if (chmod(path, config->devices[i].file_mode) == -1 && errno != EPERM) {
             perror("chmod device");
             _exit(1);
+        }
+
+        // save mounted device to the mounted devices list
+        if (mounted_devices_count < 128) {
+            snprintf(mounted_devices[mounted_devices_count], sizeof(mounted_devices[0]), "%s", path);
+            mounted_devices_count++;
         }
     }
 

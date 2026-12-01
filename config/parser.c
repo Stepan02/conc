@@ -211,6 +211,7 @@ int read_config(config_t *config, const char *bundle_path) {
     if (cJSON_IsObject(linux_object)) {
         const cJSON *resources = cJSON_GetObjectItemCaseSensitive(linux_object, "resources");
         if (cJSON_IsObject(resources)) {
+            // prepend default devices to the devices object
             device_t default_devices[] = {
                 { .allow = 1, .access = "rwm", .path = "/dev/null", .uid = config->uid, .gid = config->gid, .file_mode = 0666 },
                 { .allow = 1, .access = "rwm", .path = "/dev/zero", .uid = config->uid, .gid = config->gid, .file_mode = 0666 },
@@ -220,102 +221,111 @@ int read_config(config_t *config, const char *bundle_path) {
                 { .allow = 1, .access = "rwm", .path = "/dev/urandom", .uid = config->uid, .gid = config->gid,  .file_mode = 0666 }
             };
 
+            config->devices = malloc(sizeof(device_t) * 6);
+            config->devices_count = 6;
+
+            for (int i = 0; i < 6; i++) {
+                const device_t device = default_devices[i];
+                config->devices[i].allow = device.allow;
+
+                strncpy(config->devices[i].path, device.path, sizeof(config->devices[i].path) - 1);
+                config->devices[i].path[sizeof(config->devices[i].path) - 1] = '\0';
+
+                strncpy(config->devices[i].access, device.access, sizeof(config->devices[i].access) - 1);
+                config->devices[i].access[sizeof(config->devices[i].access) - 1] = '\0';
+
+                config->devices[i].uid = device.uid;
+                config->devices[i].gid = device.gid;
+
+                config->devices[i].file_mode = device.file_mode;
+            }
+
+            // add user defined devices if set
             const cJSON *devices = cJSON_GetObjectItemCaseSensitive(resources, "devices");
-            const int count = cJSON_GetArraySize(devices);
 
-            if (cJSON_IsArray(devices) && count > 0) {
-                config->devices = malloc(sizeof(device_t) * count);
-                config->devices_count = count;
+            if (cJSON_IsArray(devices)) {
+                const int count = cJSON_GetArraySize(devices);
 
-                int di = 0; // device index
-                for (int i = 0; i < count; i++) {
-                    const cJSON *device = cJSON_GetArrayItem(devices, i);
-                    const cJSON *path = cJSON_GetObjectItemCaseSensitive(device, "path");
-                    const cJSON *allow = cJSON_GetObjectItemCaseSensitive(device, "allow");
-                    const cJSON *access = cJSON_GetObjectItemCaseSensitive(device, "access");
+                if (count > 0) {
+                    // reallocate memory for 6 default devices + user defined devices
+                    device_t *resized_devices = realloc(config->devices, sizeof(device_t) * (size_t)(count + 6));
+                    if (!resized_devices) {
+                        perror("failed to reallocate devices");
+                        return -1;
+                    }
 
-                    // check for global rule (specified by access and allow)
-                    if (!path && allow && access) {
-                        if (cJSON_IsString(access) && access->valuestring && cJSON_IsBool(allow)) {
-                            strncpy(config->devices_global_access, access->valuestring, sizeof(config->devices_global_access) - 1);
-                            config->devices_global_access[sizeof(config->devices_global_access) - 1] = '\0';
-                            config->devices_global_allow= cJSON_IsTrue(allow);
+                    config->devices = resized_devices;
+
+                    int di = 6; // device index starts after 6 default devices
+                    for (int i = 0; i < count; i++) {
+                        const cJSON *device = cJSON_GetArrayItem(devices, i);
+                        const cJSON *path = cJSON_GetObjectItemCaseSensitive(device, "path");
+                        const cJSON *allow = cJSON_GetObjectItemCaseSensitive(device, "allow");
+                        const cJSON *access = cJSON_GetObjectItemCaseSensitive(device, "access");
+
+                        // check for global rule (specified by access and allow)
+                        if (!path && allow && access) {
+                            if (cJSON_IsString(access) && access->valuestring && cJSON_IsBool(allow)) {
+                                strncpy(config->devices_global_access, access->valuestring, sizeof(config->devices_global_access) - 1);
+                                config->devices_global_access[sizeof(config->devices_global_access) - 1] = '\0';
+                                config->devices_global_allow= cJSON_IsTrue(allow);
+                            }
+
+                            // do not attach global rule to the devices object
+                            continue;
                         }
 
-                        // do not attach global rule to the devices object
-                        continue;
+                        if (cJSON_IsString(path) && path->valuestring) {
+                            strncpy(config->devices[di].path, path->valuestring, sizeof(config->devices[di].path) - 1);
+                            config->devices[di].path[sizeof(config->devices[di].path) - 1] = '\0';
+                        } else {
+                            config->devices[di].path[0] = '\0';
+                        }
+
+                        if (cJSON_IsBool(allow)) {
+                            config->devices[di].allow = cJSON_IsTrue(allow);
+                        } else {
+                            config->devices[di].allow = 0;
+                        }
+
+                        if (cJSON_IsString(access) && access->valuestring) {
+                            strncpy(config->devices[di].access, access->valuestring, sizeof(config->devices[di].access) - 1);
+                            config->devices[di].access[sizeof(config->devices[di].access) - 1] = '\0';
+                        } else {
+                            config->devices[di].access[0] = '\0';
+                        }
+
+                        config->devices[di].uid = 0;
+                        config->devices[di].gid = 0;
+
+                        const cJSON *device_uid = cJSON_GetObjectItemCaseSensitive(device, "uid");
+                        if (cJSON_IsNumber(device_uid)) {
+                            config->devices[di].uid = (uint32_t) device_uid->valuedouble;
+                        }
+
+                        const cJSON *device_gid = cJSON_GetObjectItemCaseSensitive(device, "gid");
+                        if (cJSON_IsNumber(device_gid)) {
+                            config->devices[di].gid = (uint32_t) device_gid->valuedouble;
+                        }
+
+                        config->devices[di].file_mode = 0666;
+
+                        const cJSON *file_mode = cJSON_GetObjectItemCaseSensitive(device, "fileMode");
+                        if (cJSON_IsNumber(file_mode)) {
+                            config->devices[di].file_mode = (uint32_t) file_mode->valuedouble;
+                        }
+
+                        // increment devices index
+                        di++;
                     }
 
+                    config->devices_count = di;
 
-                    if (cJSON_IsString(path) && path->valuestring) {
-                        strncpy(config->devices[di].path, path->valuestring, sizeof(config->devices[di].path) - 1);
-                        config->devices[di].path[sizeof(config->devices[di].path) - 1] = '\0';
-                    } else {
-                        config->devices[di].path[0] = '\0';
-                    }
-
-                    if (cJSON_IsBool(allow)) {
-                        config->devices[di].allow = cJSON_IsTrue(allow);
-                    } else {
-                        config->devices[di].allow = 0;
-                    }
-
-                    if (cJSON_IsString(access) && access->valuestring) {
-                        strncpy(config->devices[di].access, access->valuestring, sizeof(config->devices[di].access) - 1);
-                        config->devices[di].access[sizeof(config->devices[di].access) - 1] = '\0';
-                    } else {
-                        config->devices[di].access[0] = '\0';
-                    }
-
-                    config->devices[di].uid = 0;
-                    config->devices[di].gid = 0;
-
-                    const cJSON *device_uid = cJSON_GetObjectItemCaseSensitive(device, "uid");
-                    if (cJSON_IsNumber(device_uid)) {
-                        config->devices[di].uid = (uint32_t) device_uid->valuedouble;
-                    }
-
-                    const cJSON *device_gid = cJSON_GetObjectItemCaseSensitive(device, "gid");
-                    if (cJSON_IsNumber(device_gid)) {
-                        config->devices[di].gid = (uint32_t) device_gid->valuedouble;
-                    }
-
-                    config->devices[di].file_mode = 0666;
-
-                    const cJSON *file_mode = cJSON_GetObjectItemCaseSensitive(device, "fileMode");
-                    if (cJSON_IsNumber(file_mode)) {
-                        config->devices[di].file_mode = (uint32_t) file_mode->valuedouble;
-                    }
-
-                    // increment devices index
-                    di++;
-                }
-
-                config->devices_count = di;
-                if (di == 0) {
                     // free devices object if only global rules were applied
-                    free(config->devices);
-                    config->devices = NULL;
-                }
-            } else {
-                // create a list of 6 default devices if no devices array is defined
-                config->devices = malloc(sizeof(device_t) * 6);
-                config->devices_count = 6;
-
-                for (int i = 0; i < 6; i++) {
-                    const device_t device = default_devices[i];
-                    config->devices[i].allow = device.allow;
-
-                    strncpy(config->devices[i].path, device.path, sizeof(config->devices[i].path) - 1);
-                    config->devices[i].path[sizeof(config->devices[i].path) - 1] = '\0';
-
-                    strncpy(config->devices[i].access, device.access, sizeof(config->devices[i].access) - 1);
-                    config->devices[i].access[sizeof(config->devices[i].access) - 1] = '\0';
-
-                    config->devices[i].uid = device.uid;
-                    config->devices[i].gid = device.gid;
-
-                    config->devices[i].file_mode = device.file_mode;
+                    if (di == 0) {
+                        free(config->devices);
+                        config->devices = NULL;
+                    }
                 }
             }
 
