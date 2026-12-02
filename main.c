@@ -829,7 +829,16 @@ static int create_container(char *argv[], int argc) {
     if (config.namespaces & CLONE_NEWUSER) {
         if (map_user(child_pid, config.uid_mappings, config.uid_mappings_count, config.gid_mappings, config.gid_mappings_count) != 0) {
             perror("map_user");
+
+            // kill child
+            kill(child_pid, SIGKILL);
+            waitpid(child_pid, NULL, 0);
+
+            unlink(container_pid_path);
+            unlink(supervisor_pid_path);
             close(sync_sockets[0]);
+            close(start_fd);
+
             exit(1);
         }
     }
@@ -843,6 +852,8 @@ static int create_container(char *argv[], int argc) {
         kill(child_pid, SIGKILL);
         waitpid(child_pid, NULL, 0);
 
+        unlink(container_pid_path);
+        unlink(supervisor_pid_path);
         close(sync_sockets[0]);
         close(start_fd);
 
