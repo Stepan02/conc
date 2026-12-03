@@ -54,6 +54,7 @@ typedef struct {
     hooks_config_t hooks;
     rlimit_t *rlimits;
     int rlimits_count;
+    char *scheduler_policy;
 } config_t;
 
 typedef struct {

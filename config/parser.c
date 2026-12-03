@@ -205,6 +205,14 @@ int read_config(config_t *config, const char *bundle_path) {
                 config->rlimits_count = idx + 1;
             }
         }
+
+        const cJSON *scheduler = cJSON_GetObjectItemCaseSensitive(process, "scheduler");
+        if (cJSON_IsObject(scheduler)) {
+            const cJSON *policy = cJSON_GetObjectItemCaseSensitive(scheduler, "policy");
+            if (cJSON_IsString(policy) && policy->valuestring) {
+                config->scheduler_policy = strdup(policy->valuestring);
+            }
+        }
     }
 
     const cJSON *linux_object = cJSON_GetObjectItemCaseSensitive(config_file, "linux");

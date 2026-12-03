@@ -27,6 +27,7 @@
 #include "sandbox/user.h"
 #include "sandbox/ipc.h"
 #include "sandbox/hook.h"
+#include "sandbox/scheduler.h"
 
 // global container name variable
 static char container_name[64];
@@ -267,6 +268,14 @@ static int container_runtime(void *arg) {
                     _exit(1);
                 }
             }
+        }
+    }
+
+    // set scheduler policy if set
+    if (config->scheduler_policy != NULL) {
+        const struct sched_param sched_param = { .sched_priority = 0 };
+        if (set_scheduler_policy(getpid(), config->scheduler_policy, &sched_param) < 0) {
+            _exit(1);
         }
     }
 
