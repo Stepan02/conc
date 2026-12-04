@@ -273,8 +273,15 @@ static int container_runtime(void *arg) {
 
     // set scheduler policy if set
     if (config->scheduler_policy != NULL) {
-        const struct sched_param sched_param = { .sched_priority = 0 };
+        const struct sched_param sched_param = { .sched_priority = config->scheduler_priority };
         if (set_scheduler_policy(getpid(), config->scheduler_policy, &sched_param) < 0) {
+            _exit(1);
+        }
+    }
+
+    // set process nice if set
+    if (config->scheduler_nice_changed) {
+        if (set_process_nice(getpid(), config->scheduler_nice) < 0) {
             _exit(1);
         }
     }

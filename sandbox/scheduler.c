@@ -2,6 +2,8 @@
 #include <sched.h>
 #include <stdio.h>
 #include <string.h>
+#include <sys/resource.h>
+#include <errno.h>
 
 static int get_policy(char *policy_name) {
     if (!policy_name) return -1;
@@ -52,6 +54,22 @@ int set_scheduler_policy(const pid_t pid, char *policy_name, const struct sched_
 
     if (sched_setscheduler(pid, policy, param) < 0) {
         perror("sched_setscheduler"); // use perror to print kernel errno
+        return -1;
+    }
+
+    return 0;
+}
+
+int set_process_nice(const pid_t pid, const int nice_value) {
+    // nice value must be between -20 and 19
+    if (nice_value < -20 || nice_value > 19) {
+        fprintf(stderr, "invalid nice value %d\n", nice_value);
+        return -1;
+    }
+
+    errno = 0;
+    if (setpriority(PRIO_PROCESS, pid, nice_value) == -1 && errno != 0) {
+        perror("setpriority"); // use perror to print kernel errno
         return -1;
     }
 

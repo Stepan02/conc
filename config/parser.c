@@ -189,13 +189,15 @@ int read_config(config_t *config, const char *bundle_path) {
                 rlimit_t *next = realloc(config->rlimits, (size_t)(idx + 1) * sizeof(rlimit_t));
                 if (!next) {
                     perror("failed to allocate rlimit");
-                    break;
+                    cJSON_Delete(config_file);
+                    return -1;
                 }
 
                 char *rlimit_type = strdup(type->valuestring);
                 if (!rlimit_type) {
                     perror("failed to allocate rlimit");
-                    break;
+                    cJSON_Delete(config_file);
+                    return -1;
                 }
 
                 config->rlimits = next;
@@ -211,6 +213,24 @@ int read_config(config_t *config, const char *bundle_path) {
             const cJSON *policy = cJSON_GetObjectItemCaseSensitive(scheduler, "policy");
             if (cJSON_IsString(policy) && policy->valuestring) {
                 config->scheduler_policy = strdup(policy->valuestring);
+            }
+
+            // default priority is 0
+            config->scheduler_priority = 0;
+
+            const cJSON *priority = cJSON_GetObjectItemCaseSensitive(scheduler, "priority");
+            if (cJSON_IsNumber(priority)) {
+                config->scheduler_priority = priority->valueint;
+            }
+
+            // default nice is 0
+            config->scheduler_nice = 0;
+            config->scheduler_nice_changed = 0;
+
+            const cJSON *nice = cJSON_GetObjectItemCaseSensitive(scheduler, "nice");
+            if (cJSON_IsNumber(nice)) {
+                config->scheduler_nice = nice->valueint;
+                config->scheduler_nice_changed = 1;
             }
         }
     }
@@ -1230,5 +1250,10 @@ void free_config(config_t *config) {
 
         free(config->rlimits);
         config->rlimits = NULL;
+    }
+
+    if (config->scheduler_policy != NULL) {
+        free(config->scheduler_policy);
+        config->scheduler_policy = NULL;
     }
 }

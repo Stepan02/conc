@@ -55,6 +55,9 @@ typedef struct {
     rlimit_t *rlimits;
     int rlimits_count;
     char *scheduler_policy;
+    int scheduler_priority;
+    int scheduler_nice_changed;
+    int scheduler_nice;
 } config_t;
 
 typedef struct {
