@@ -73,19 +73,19 @@ int read_config(config_t *config, const char *bundle_path) {
         }
 
         // no additional gids by default
-        config->additional_gids = NULL;
-        config->additional_gids_count = 0;
+        config->user.additional_gids = NULL;
+        config->user.additional_gids_count = 0;
 
         const cJSON *user = cJSON_GetObjectItemCaseSensitive(process, "user");
         if (cJSON_IsObject(user)) {
             const cJSON *uid = cJSON_GetObjectItemCaseSensitive(user, "uid");
             if (cJSON_IsNumber(uid)) {
-                config->uid = (uint32_t)uid->valuedouble;
+                config->user.uid = (uint32_t)uid->valuedouble;
             }
 
             const cJSON *gid = cJSON_GetObjectItemCaseSensitive(user, "gid");
             if (cJSON_IsNumber(gid)) {
-                config->gid = (uint32_t)gid->valuedouble;
+                config->user.gid = (uint32_t)gid->valuedouble;
             }
 
             const cJSON *additional_gids = cJSON_GetObjectItemCaseSensitive(user, "additionalGids");
@@ -93,20 +93,20 @@ int read_config(config_t *config, const char *bundle_path) {
                 const int count = cJSON_GetArraySize(additional_gids);
 
                 if (count > 0) {
-                    config->additional_gids = calloc(count + 1, sizeof(gid_t)); // gids + null termination
-                    if (!config->additional_gids) {
+                    config->user.additional_gids = calloc(count + 1, sizeof(gid_t)); // gids + null termination
+                    if (!config->user.additional_gids) {
                         perror("failed to allocate additional gids");
                         cJSON_Delete(config_file);
 
                         return -1;
                     }
 
-                    config->additional_gids_count = 0;
+                    config->user.additional_gids_count = 0;
 
                     const cJSON *additional_gid = NULL;
                     cJSON_ArrayForEach(additional_gid, additional_gids) {
                         if (cJSON_IsNumber(additional_gid)) {
-                            config->additional_gids[config->additional_gids_count++] = additional_gid->valueint;
+                            config->user.additional_gids[config->user.additional_gids_count++] = additional_gid->valueint;
                         }
                     }
                 }
@@ -212,25 +212,25 @@ int read_config(config_t *config, const char *bundle_path) {
         if (cJSON_IsObject(scheduler)) {
             const cJSON *policy = cJSON_GetObjectItemCaseSensitive(scheduler, "policy");
             if (cJSON_IsString(policy) && policy->valuestring) {
-                config->scheduler_policy = strdup(policy->valuestring);
+                config->scheduler.policy = strdup(policy->valuestring);
             }
 
             // default priority is 0
-            config->scheduler_priority = 0;
+            config->scheduler.priority = 0;
 
             const cJSON *priority = cJSON_GetObjectItemCaseSensitive(scheduler, "priority");
             if (cJSON_IsNumber(priority)) {
-                config->scheduler_priority = priority->valueint;
+                config->scheduler.priority = priority->valueint;
             }
 
             // default nice is 0
-            config->scheduler_nice = 0;
-            config->scheduler_nice_changed = 0;
+            config->scheduler.nice = 0;
+            config->scheduler.nice_changed = 0;
 
             const cJSON *nice = cJSON_GetObjectItemCaseSensitive(scheduler, "nice");
             if (cJSON_IsNumber(nice)) {
-                config->scheduler_nice = nice->valueint;
-                config->scheduler_nice_changed = 1;
+                config->scheduler.nice = nice->valueint;
+                config->scheduler.nice_changed = 1;
             }
         }
     }
@@ -241,31 +241,31 @@ int read_config(config_t *config, const char *bundle_path) {
         if (cJSON_IsObject(resources)) {
             // prepend default devices to the devices object
             device_t default_devices[] = {
-                { .allow = 1, .access = "rwm", .path = "/dev/null", .uid = config->uid, .gid = config->gid, .file_mode = 0666 },
-                { .allow = 1, .access = "rwm", .path = "/dev/zero", .uid = config->uid, .gid = config->gid, .file_mode = 0666 },
-                { .allow = 1, .access = "rwm", .path = "/dev/tty", .uid = config->uid, .gid = config->gid,  .file_mode = 0666 },
-                { .allow = 1, .access = "rwm", .path = "/dev/full", .uid = config->uid, .gid = config->gid,  .file_mode = 0666 },
-                { .allow = 1, .access = "rwm", .path = "/dev/random", .uid = config->uid, .gid = config->gid,  .file_mode = 0666 },
-                { .allow = 1, .access = "rwm", .path = "/dev/urandom", .uid = config->uid, .gid = config->gid,  .file_mode = 0666 }
+                { .allow = 1, .access = "rwm", .path = "/dev/null", .uid = config->user.uid, .gid = config->user.gid, .file_mode = 0666 },
+                { .allow = 1, .access = "rwm", .path = "/dev/zero", .uid = config->user.uid, .gid = config->user.gid, .file_mode = 0666 },
+                { .allow = 1, .access = "rwm", .path = "/dev/tty", .uid = config->user.uid, .gid = config->user.gid,  .file_mode = 0666 },
+                { .allow = 1, .access = "rwm", .path = "/dev/full", .uid = config->user.uid, .gid = config->user.gid,  .file_mode = 0666 },
+                { .allow = 1, .access = "rwm", .path = "/dev/random", .uid = config->user.uid, .gid = config->user.gid,  .file_mode = 0666 },
+                { .allow = 1, .access = "rwm", .path = "/dev/urandom", .uid = config->user.uid, .gid = config->user.gid,  .file_mode = 0666 }
             };
 
-            config->devices = malloc(sizeof(device_t) * 6);
-            config->devices_count = 6;
+            config->devices.items = malloc(sizeof(device_t) * 6);
+            config->devices.count = 6;
 
             for (int i = 0; i < 6; i++) {
                 const device_t device = default_devices[i];
-                config->devices[i].allow = device.allow;
+                config->devices.items[i].allow = device.allow;
 
-                strncpy(config->devices[i].path, device.path, sizeof(config->devices[i].path) - 1);
-                config->devices[i].path[sizeof(config->devices[i].path) - 1] = '\0';
+                strncpy(config->devices.items[i].path, device.path, sizeof(config->devices.items[i].path) - 1);
+                config->devices.items[i].path[sizeof(config->devices.items[i].path) - 1] = '\0';
 
-                strncpy(config->devices[i].access, device.access, sizeof(config->devices[i].access) - 1);
-                config->devices[i].access[sizeof(config->devices[i].access) - 1] = '\0';
+                strncpy(config->devices.items[i].access, device.access, sizeof(config->devices.items[i].access) - 1);
+                config->devices.items[i].access[sizeof(config->devices.items[i].access) - 1] = '\0';
 
-                config->devices[i].uid = device.uid;
-                config->devices[i].gid = device.gid;
+                config->devices.items[i].uid = device.uid;
+                config->devices.items[i].gid = device.gid;
 
-                config->devices[i].file_mode = device.file_mode;
+                config->devices.items[i].file_mode = device.file_mode;
             }
 
             // add user defined devices if set
@@ -276,13 +276,13 @@ int read_config(config_t *config, const char *bundle_path) {
 
                 if (count > 0) {
                     // reallocate memory for 6 default devices + user defined devices
-                    device_t *resized_devices = realloc(config->devices, sizeof(device_t) * (size_t)(count + 6));
+                    device_t *resized_devices = realloc(config->devices.items, sizeof(device_t) * (size_t)(count + 6));
                     if (!resized_devices) {
                         perror("failed to reallocate devices");
                         return -1;
                     }
 
-                    config->devices = resized_devices;
+                    config->devices.items = resized_devices;
 
                     int di = 6; // device index starts after 6 default devices
                     for (int i = 0; i < count; i++) {
@@ -294,9 +294,9 @@ int read_config(config_t *config, const char *bundle_path) {
                         // check for global rule (specified by access and allow)
                         if (!path && allow && access) {
                             if (cJSON_IsString(access) && access->valuestring && cJSON_IsBool(allow)) {
-                                strncpy(config->devices_global_access, access->valuestring, sizeof(config->devices_global_access) - 1);
-                                config->devices_global_access[sizeof(config->devices_global_access) - 1] = '\0';
-                                config->devices_global_allow= cJSON_IsTrue(allow);
+                                strncpy(config->devices.global_access, access->valuestring, sizeof(config->devices.global_access) - 1);
+                                config->devices.global_access[sizeof(config->devices.global_access) - 1] = '\0';
+                                config->devices.global_allow= cJSON_IsTrue(allow);
                             }
 
                             // do not attach global rule to the devices object
@@ -304,55 +304,55 @@ int read_config(config_t *config, const char *bundle_path) {
                         }
 
                         if (cJSON_IsString(path) && path->valuestring) {
-                            strncpy(config->devices[di].path, path->valuestring, sizeof(config->devices[di].path) - 1);
-                            config->devices[di].path[sizeof(config->devices[di].path) - 1] = '\0';
+                            strncpy(config->devices.items[di].path, path->valuestring, sizeof(config->devices.items[di].path) - 1);
+                            config->devices.items[di].path[sizeof(config->devices.items[di].path) - 1] = '\0';
                         } else {
-                            config->devices[di].path[0] = '\0';
+                            config->devices.items[di].path[0] = '\0';
                         }
 
                         if (cJSON_IsBool(allow)) {
-                            config->devices[di].allow = cJSON_IsTrue(allow);
+                            config->devices.items[di].allow = cJSON_IsTrue(allow);
                         } else {
-                            config->devices[di].allow = 0;
+                            config->devices.items[di].allow = 0;
                         }
 
                         if (cJSON_IsString(access) && access->valuestring) {
-                            strncpy(config->devices[di].access, access->valuestring, sizeof(config->devices[di].access) - 1);
-                            config->devices[di].access[sizeof(config->devices[di].access) - 1] = '\0';
+                            strncpy(config->devices.items[di].access, access->valuestring, sizeof(config->devices.items[di].access) - 1);
+                            config->devices.items[di].access[sizeof(config->devices.items[di].access) - 1] = '\0';
                         } else {
-                            config->devices[di].access[0] = '\0';
+                            config->devices.items[di].access[0] = '\0';
                         }
 
-                        config->devices[di].uid = 0;
-                        config->devices[di].gid = 0;
+                        config->devices.items[di].uid = 0;
+                        config->devices.items[di].gid = 0;
 
                         const cJSON *device_uid = cJSON_GetObjectItemCaseSensitive(device, "uid");
                         if (cJSON_IsNumber(device_uid)) {
-                            config->devices[di].uid = (uint32_t) device_uid->valuedouble;
+                            config->devices.items[di].uid = (uint32_t) device_uid->valuedouble;
                         }
 
                         const cJSON *device_gid = cJSON_GetObjectItemCaseSensitive(device, "gid");
                         if (cJSON_IsNumber(device_gid)) {
-                            config->devices[di].gid = (uint32_t) device_gid->valuedouble;
+                            config->devices.items[di].gid = (uint32_t) device_gid->valuedouble;
                         }
 
-                        config->devices[di].file_mode = 0666;
+                        config->devices.items[di].file_mode = 0666;
 
                         const cJSON *file_mode = cJSON_GetObjectItemCaseSensitive(device, "fileMode");
                         if (cJSON_IsNumber(file_mode)) {
-                            config->devices[di].file_mode = (uint32_t) file_mode->valuedouble;
+                            config->devices.items[di].file_mode = (uint32_t) file_mode->valuedouble;
                         }
 
                         // increment devices index
                         di++;
                     }
 
-                    config->devices_count = di;
+                    config->devices.count = di;
 
                     // free devices object if only global rules were applied
                     if (di == 0) {
-                        free(config->devices);
-                        config->devices = NULL;
+                        free(config->devices.items);
+                        config->devices.items = NULL;
                     }
                 }
             }
@@ -513,30 +513,30 @@ int read_config(config_t *config, const char *bundle_path) {
         if (cJSON_IsObject(seccomp)) {
             const cJSON *default_action = cJSON_GetObjectItemCaseSensitive(seccomp, "defaultAction");
             if (cJSON_IsString(default_action) && default_action->valuestring) {
-                config->seccomp_default_action = strdup(default_action->valuestring);
+                config->seccomp.default_action = strdup(default_action->valuestring);
             }
 
-            config->seccomp_default_errno = EPERM;
+            config->seccomp.default_errno = EPERM;
 
             const cJSON *default_errno_return = cJSON_GetObjectItemCaseSensitive(seccomp, "defaultErrnoRet");
             if (cJSON_IsNumber(default_errno_return)) {
-                config->seccomp_default_errno = default_errno_return->valueint;
+                config->seccomp.default_errno = default_errno_return->valueint;
             }
 
             const cJSON *architectures = cJSON_GetObjectItemCaseSensitive(seccomp, "architectures");
             if (cJSON_IsArray(architectures)) {
                 const int count = cJSON_GetArraySize(architectures);
-                config->seccomp_architectures = malloc(count * sizeof(char *));
+                config->seccomp.architectures = malloc(count * sizeof(char *));
 
                 int i = 0;
                 const cJSON *architecture = NULL;
                 cJSON_ArrayForEach(architecture, architectures) {
                     if (cJSON_IsString(architecture) && architecture->valuestring) {
-                        config->seccomp_architectures[i++] = strdup(architecture->valuestring);
+                        config->seccomp.architectures[i++] = strdup(architecture->valuestring);
                     }
                 }
 
-                config->seccomp_architectures_count = count;
+                config->seccomp.architectures_count = count;
             }
 
             const cJSON *syscalls = cJSON_GetObjectItemCaseSensitive(seccomp, "syscalls");
@@ -558,7 +558,7 @@ int read_config(config_t *config, const char *bundle_path) {
                     }
 
                     if (total_fields > 0) {
-                        config->seccomp_syscalls = calloc(total_fields + 1, sizeof(object_t));
+                        config->seccomp.syscalls = calloc(total_fields + 1, sizeof(object_t));
 
                         int i = 0;
                         cJSON_ArrayForEach(rule, syscalls) {
@@ -570,15 +570,15 @@ int read_config(config_t *config, const char *bundle_path) {
 
                                 cJSON_ArrayForEach(name, names) {
                                     if (cJSON_IsString(name) && name->valuestring) {
-                                        config->seccomp_syscalls[i].key = strdup(name->valuestring);
-                                        config->seccomp_syscalls[i].value = strdup(action->valuestring);
+                                        config->seccomp.syscalls[i].key = strdup(name->valuestring);
+                                        config->seccomp.syscalls[i].value = strdup(action->valuestring);
                                         i++;
                                     }
                                 }
                             }
                         }
 
-                        config->seccomp_syscalls_count = i;
+                        config->seccomp.syscalls_count = i;
                     }
                 }
             }
@@ -649,20 +649,20 @@ int read_config(config_t *config, const char *bundle_path) {
         }
     }
 
-    snprintf(config->rootfs_path, sizeof(config->rootfs_path), "rootfs");
-    config->readonly_fs = false;
+    snprintf(config->filesystem.rootfs_path, sizeof(config->filesystem.rootfs_path), "rootfs");
+    config->filesystem.readonly_fs = false;
 
     const cJSON *root = cJSON_GetObjectItemCaseSensitive(config_file, "root");
     if (cJSON_IsObject(root)) {
         const cJSON *path = cJSON_GetObjectItemCaseSensitive(root, "path");
 
         if (cJSON_IsString(path) && path->valuestring) {
-            snprintf(config->rootfs_path, sizeof(config->rootfs_path), "%s", path->valuestring);
+            snprintf(config->filesystem.rootfs_path, sizeof(config->filesystem.rootfs_path), "%s", path->valuestring);
         }
 
         const cJSON *readonly_fs = cJSON_GetObjectItemCaseSensitive(root, "readonly");
         if (cJSON_IsBool(readonly_fs)) {
-            config->readonly_fs = cJSON_IsTrue(readonly_fs);
+            config->filesystem.readonly_fs = cJSON_IsTrue(readonly_fs);
         }
     }
 
@@ -1074,14 +1074,14 @@ void free_config(config_t *config) {
         config->sysctl = NULL;
     }
 
-    if (config->devices != NULL) {
-        free(config->devices);
-        config->devices = NULL;
+    if (config->devices.items != NULL) {
+        free(config->devices.items);
+        config->devices.items = NULL;
     }
 
-    if (config->additional_gids != NULL) {
-        free(config->additional_gids);
-        config->additional_gids = NULL;
+    if (config->user.additional_gids != NULL) {
+        free(config->user.additional_gids);
+        config->user.additional_gids = NULL;
     }
 
     if (config->uid_mappings != NULL) {
@@ -1129,28 +1129,28 @@ void free_config(config_t *config) {
         config->annotations = NULL;
     }
 
-    if (config->seccomp_syscalls != NULL) {
-        for (int i = 0; i < config->seccomp_syscalls_count; i++) {
-            free(config->seccomp_syscalls[i].key);
-            free(config->seccomp_syscalls[i].value);
+    if (config->seccomp.syscalls != NULL) {
+        for (int i = 0; i < config->seccomp.syscalls_count; i++) {
+            free(config->seccomp.syscalls[i].key);
+            free(config->seccomp.syscalls[i].value);
         }
 
-        free(config->seccomp_syscalls);
-        config->seccomp_syscalls = NULL;
+        free(config->seccomp.syscalls);
+        config->seccomp.syscalls = NULL;
     }
 
-    if (config->seccomp_architectures != NULL) {
-        for (int i = 0; i < config->seccomp_architectures_count; i++) {
-            free(config->seccomp_architectures[i]);
+    if (config->seccomp.architectures != NULL) {
+        for (int i = 0; i < config->seccomp.architectures_count; i++) {
+            free(config->seccomp.architectures[i]);
         }
 
-        free(config->seccomp_architectures);
-        config->seccomp_architectures = NULL;
+        free(config->seccomp.architectures);
+        config->seccomp.architectures = NULL;
     }
 
-    if (config->seccomp_default_action != NULL) {
-        free(config->seccomp_default_action);
-        config->seccomp_default_action = NULL;
+    if (config->seccomp.default_action != NULL) {
+        free(config->seccomp.default_action);
+        config->seccomp.default_action = NULL;
     }
 
     if (config->hooks.create_runtime != NULL) {
@@ -1252,8 +1252,8 @@ void free_config(config_t *config) {
         config->rlimits = NULL;
     }
 
-    if (config->scheduler_policy != NULL) {
-        free(config->scheduler_policy);
-        config->scheduler_policy = NULL;
+    if (config->scheduler.policy != NULL) {
+        free(config->scheduler.policy);
+        config->scheduler.policy = NULL;
     }
 }

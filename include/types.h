@@ -1,11 +1,17 @@
 #pragma once
 #include <linux/limits.h>
 #include <stdint.h>
+#include <stdbool.h>
 
 typedef struct {
     char *key;
     char *value;
 } object_t;
+
+typedef struct {
+    char rootfs_path[PATH_MAX];
+    bool readonly_fs;
+} filesystem_config_t;
 
 typedef struct {
     int allow;
@@ -17,6 +23,22 @@ typedef struct {
 } device_t;
 
 typedef struct {
+    device_t *items;
+    int global_allow;
+    char global_access[8];
+    int count;
+} devices_config_t;
+
+typedef struct {
+    char *default_action;
+    object_t *syscalls;
+    int syscalls_count;
+    char **architectures;
+    int architectures_count;
+    unsigned int default_errno;
+} seccomp_config_t;
+
+typedef struct {
     char source[PATH_MAX];
     char destination[PATH_MAX];
     char type[32];
@@ -26,6 +48,13 @@ typedef struct {
     int nodev;
     int noexec;
 } mount_t;
+
+typedef struct {
+    int uid;
+    int gid;
+    int *additional_gids;
+    int additional_gids_count;
+} user_t;
 
 typedef struct {
     uint32_t container_id;
@@ -57,3 +86,11 @@ typedef struct {
     uint64_t soft_limit;
     uint64_t hard_limit;
 } rlimit_t;
+
+typedef struct {
+    char *policy;
+    int priority;
+    int changed;
+    int nice;
+    int nice_changed;
+} scheduler_config_t;

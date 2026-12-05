@@ -1,5 +1,4 @@
 #include <dirent.h>
-#include <elf.h>
 #include <sched.h>
 #include <sys/wait.h>
 #include <sys/mount.h>
@@ -75,10 +74,10 @@ static int container_runtime(void *arg) {
 
     // resolve rootfs path
     char resolved_path[PATH_MAX * 2];
-    if (config->rootfs_path[0] == '/') {
-        snprintf(resolved_path, sizeof(resolved_path), "%s", config->rootfs_path);
+    if (config->filesystem.rootfs_path[0] == '/') {
+        snprintf(resolved_path, sizeof(resolved_path), "%s", config->filesystem.rootfs_path);
     } else {
-        snprintf(resolved_path, sizeof(resolved_path), "%s/%s", bundle_path, config->rootfs_path);
+        snprintf(resolved_path, sizeof(resolved_path), "%s/%s", bundle_path, config->filesystem.rootfs_path);
     }
 
     char full_rootfs_path[PATH_MAX];
@@ -155,13 +154,13 @@ static int container_runtime(void *arg) {
     int mounted_devices_count = 0;
 
     // mount devices
-    for (int i = 0; i < config->devices_count; i++) {
+    for (int i = 0; i < config->devices.count; i++) {
         // ignore disallowed or invalid devices
-        if (!config->devices[i].allow || config->devices[i].path[0] == '\0') {
+        if (!config->devices.items[i].allow || config->devices.items[i].path[0] == '\0') {
             continue;
         }
 
-        snprintf(path, sizeof(path), "%s%s", merged, config->devices[i].path);
+        snprintf(path, sizeof(path), "%s%s", merged, config->devices.items[i].path);
 
         // check whether the device has been already mounted
         int mounted = 0;
@@ -182,19 +181,19 @@ static int container_runtime(void *arg) {
             close(path_fd);
         }
 
-        if (mount(config->devices[i].path, path, NULL, MS_BIND, NULL) == -1) {
-            perror(config->devices[i].path);
+        if (mount(config->devices.items[i].path, path, NULL, MS_BIND, NULL) == -1) {
+            perror(config->devices.items[i].path);
             _exit(1);
         }
 
         // set device owner
-        if (chown(path, config->devices[i].uid, config->devices[i].gid) == -1 && errno != EPERM) {
+        if (chown(path, config->devices.items[i].uid, config->devices.items[i].gid) == -1 && errno != EPERM) {
             perror("chown device");
             _exit(1);
         }
 
         // set device file mode
-        if (chmod(path, config->devices[i].file_mode) == -1 && errno != EPERM) {
+        if (chmod(path, config->devices.items[i].file_mode) == -1 && errno != EPERM) {
             perror("chmod device");
             _exit(1);
         }
@@ -272,16 +271,16 @@ static int container_runtime(void *arg) {
     }
 
     // set scheduler policy if set
-    if (config->scheduler_policy != NULL) {
-        const struct sched_param sched_param = { .sched_priority = config->scheduler_priority };
-        if (set_scheduler_policy(getpid(), config->scheduler_policy, &sched_param) < 0) {
+    if (config->scheduler.policy != NULL) {
+        const struct sched_param sched_param = { .sched_priority = config->scheduler.priority };
+        if (set_scheduler_policy(getpid(), config->scheduler.policy, &sched_param) < 0) {
             _exit(1);
         }
     }
 
     // set process nice if set
-    if (config->scheduler_nice_changed) {
-        if (set_process_nice(getpid(), config->scheduler_nice) < 0) {
+    if (config->scheduler.nice_changed) {
+        if (set_process_nice(getpid(), config->scheduler.nice) < 0) {
             _exit(1);
         }
     }
@@ -423,7 +422,7 @@ static int container_runtime(void *arg) {
     }
 
     // set filesystem as read-only if read-only flag is provided
-    if (config->readonly_fs) {
+    if (config->filesystem.readonly_fs) {
         if (mount(NULL, "/", NULL, MS_BIND | MS_REMOUNT | MS_RDONLY, NULL) == -1) {
             perror("remount read-only rootfs");
         }
@@ -449,7 +448,7 @@ static int container_runtime(void *arg) {
     clearenv();
 
     // set environment variables
-    if (config->uid == 0) {
+    if (config->user.uid == 0) {
         setenv("HOME", "/root", 1);
         setenv("USER", "root", 1);
     } else {
@@ -472,9 +471,9 @@ static int container_runtime(void *arg) {
     int notify_fd = -1;
 
     // init syscall blacklist if set
-    if (config->seccomp_default_action && config->seccomp_default_action[0] != '\0' && config->seccomp_syscalls_count > 0) {
-        notify_fd = setup_syscall_filter(config->seccomp_default_action, config->seccomp_default_errno, config->seccomp_syscalls,
-            config->seccomp_syscalls_count, config->seccomp_architectures, config->seccomp_architectures_count);
+    if (config->seccomp.default_action && config->seccomp.default_action[0] != '\0' && config->seccomp.syscalls_count > 0) {
+        notify_fd = setup_syscall_filter(config->seccomp.default_action, config->seccomp.default_errno, config->seccomp.syscalls,
+            config->seccomp.syscalls_count, config->seccomp.architectures, config->seccomp.architectures_count);
 
         // -1 = blacklist fail, -2 = no user notif set
         if (notify_fd == -1) {
@@ -522,19 +521,19 @@ static int container_runtime(void *arg) {
     }
 
     // set groups
-    if (setgroups(config->additional_gids_count, (const gid_t *)config->additional_gids) < 0) {
+    if (setgroups(config->user.additional_gids_count, (const gid_t *)config->user.additional_gids) < 0) {
         perror("setgroups");
         _exit(1);
     }
 
     // set uid and gid
-    if (config->uid != 0 || config->gid != 0) {
-        if (setgid(config->gid) < 0) {
+    if (config->user.uid != 0 || config->user.gid != 0) {
+        if (setgid(config->user.gid) < 0) {
             perror("setgid");
             _exit(1);
         }
 
-        if (setuid(config->uid) < 0) {
+        if (setuid(config->user.uid) < 0) {
             perror("setuid");
             _exit(1);
         }
@@ -860,8 +859,8 @@ static int create_container(char *argv[], int argc) {
     }
 
     // create and assign cgroup
-    if (allocate_resources(child_pid, config.ram_limit, config.cpu_limit, config.pid_limit, config.devices, config.devices_count,
-        config.devices_global_allow) < 0) {
+    if (allocate_resources(child_pid, config.ram_limit, config.cpu_limit,
+        config.pid_limit, config.devices.items, config.devices.count, config.devices.global_allow) < 0) {
         fprintf(stderr, "allocate_resources\n");
 
         // kill child

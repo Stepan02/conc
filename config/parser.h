@@ -5,15 +5,11 @@
 
 typedef struct {
     bool shell_mode;
-    char rootfs_path[PATH_MAX];
-    bool readonly_fs;
+    filesystem_config_t filesystem;
     char custom_hostname[256];
     mount_t *mounts;
     int mounts_count;
-    int uid;
-    int gid;
-    int *additional_gids;
-    int additional_gids_count;
+    user_t user;
     id_mapping_t *uid_mappings;
     int uid_mappings_count;
     id_mapping_t *gid_mappings;
@@ -38,26 +34,15 @@ typedef struct {
     object_t *sysctl;
     int sysctl_count;
     int umask;
-    device_t *devices;
-    int devices_global_allow;
-    char devices_global_access[8];
-    int devices_count;
+    devices_config_t devices;
     int disk_limit;
     object_t *annotations;
     int annotations_count;
-    char *seccomp_default_action;
-    object_t *seccomp_syscalls;
-    int seccomp_syscalls_count;
-    char **seccomp_architectures;
-    int seccomp_architectures_count;
-    unsigned int seccomp_default_errno;
+    seccomp_config_t seccomp;
     hooks_config_t hooks;
     rlimit_t *rlimits;
     int rlimits_count;
-    char *scheduler_policy;
-    int scheduler_priority;
-    int scheduler_nice_changed;
-    int scheduler_nice;
+    scheduler_config_t scheduler;
 } config_t;
 
 typedef struct {
