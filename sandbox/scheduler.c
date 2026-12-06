@@ -4,6 +4,9 @@
 #include <string.h>
 #include <sys/resource.h>
 #include <errno.h>
+#include <stdint.h>
+#include <unistd.h>
+#include <sys/syscall.h>
 
 static int get_policy(char *policy_name) {
     if (!policy_name) return -1;
@@ -19,7 +22,7 @@ static int get_policy(char *policy_name) {
     return -1;
 }
 
-int set_scheduler_policy(const pid_t pid, char *policy_name, const struct sched_param *param) {
+int set_scheduler_policy(const pid_t pid, char *policy_name, const struct sched_param *param, const uint64_t runtime) {
     if (!policy_name) {
         fprintf(stderr, "missing policy\n");
         return -1;
@@ -50,6 +53,25 @@ int set_scheduler_policy(const pid_t pid, char *policy_name, const struct sched_
     if ((policy == SCHED_OTHER || policy == SCHED_BATCH || policy == SCHED_IDLE) && param->sched_priority != 0) {
         fprintf(stderr, "invalid non-real-time sched_priority\n");
         return -1;
+    }
+
+    // add runtime for deadline policy if set
+    if (policy == SCHED_DEADLINE) {
+        const scheduler_attributes_t attributes = {
+            .size = sizeof(attributes),
+            .policy = policy,
+            .runtime = runtime,
+            .deadline = 10000000ULL,
+            .period = 0,
+            .flags = 0
+        };
+
+        if (syscall(SYS_sched_setattr, pid, &attributes, 0) < 0) {
+            perror("sched_deadline runtime"); // use perror to print kernel errno
+            return -1;
+        }
+
+        return 0;
     }
 
     if (sched_setscheduler(pid, policy, param) < 0) {

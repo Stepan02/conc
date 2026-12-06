@@ -93,4 +93,6 @@ typedef struct {
     int changed;
     int nice;
     int nice_changed;
+    uint64_t runtime;
+    int runtime_changed;
 } scheduler_config_t;

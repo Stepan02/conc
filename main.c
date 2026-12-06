@@ -273,7 +273,7 @@ static int container_runtime(void *arg) {
     // set scheduler policy if set
     if (config->scheduler.policy != NULL) {
         const struct sched_param sched_param = { .sched_priority = config->scheduler.priority };
-        if (set_scheduler_policy(getpid(), config->scheduler.policy, &sched_param) < 0) {
+        if (set_scheduler_policy(getpid(), config->scheduler.policy, &sched_param, config->scheduler.runtime) < 0) {
             _exit(1);
         }
     }

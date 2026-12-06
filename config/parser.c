@@ -232,6 +232,16 @@ int read_config(config_t *config, const char *bundle_path) {
                 config->scheduler.nice = nice->valueint;
                 config->scheduler.nice_changed = 1;
             }
+
+            // default runtime is 0
+            config->scheduler.runtime = 0;
+            config->scheduler.runtime_changed = 0;
+
+            const cJSON *runtime = cJSON_GetObjectItemCaseSensitive(scheduler, "runtime");
+            if (cJSON_IsNumber(runtime) && runtime->valuedouble >= 0) {
+                config->scheduler.runtime = (uint64_t)runtime->valuedouble;
+                config->scheduler.runtime_changed = 1;
+            }
         }
     }
 
