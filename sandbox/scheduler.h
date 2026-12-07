@@ -13,5 +13,5 @@ typedef struct {
     uint64_t period;
 } scheduler_attributes_t;
 
-int set_scheduler_policy(pid_t pid, char *policy_name, const struct sched_param *param, uint64_t runtime);
+int set_scheduler_policy(pid_t pid, char *policy_name, const struct sched_param *param, uint64_t runtime, uint64_t deadline);
 int set_process_nice(pid_t pid, int nice_value);

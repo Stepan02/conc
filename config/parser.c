@@ -235,12 +235,18 @@ int read_config(config_t *config, const char *bundle_path) {
 
             // default runtime is 0
             config->scheduler.runtime = 0;
-            config->scheduler.runtime_changed = 0;
 
             const cJSON *runtime = cJSON_GetObjectItemCaseSensitive(scheduler, "runtime");
             if (cJSON_IsNumber(runtime) && runtime->valuedouble >= 0) {
                 config->scheduler.runtime = (uint64_t)runtime->valuedouble;
-                config->scheduler.runtime_changed = 1;
+            }
+
+            // default deadline is 0
+            config->scheduler.deadline = 0;
+
+            const cJSON *deadline = cJSON_GetObjectItemCaseSensitive(scheduler, "deadline");
+            if (cJSON_IsNumber(deadline) && deadline->valuedouble >= 0) {
+                config->scheduler.deadline = (uint64_t)deadline->valuedouble;
             }
         }
     }

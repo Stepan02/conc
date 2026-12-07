@@ -22,7 +22,7 @@ static int get_policy(char *policy_name) {
     return -1;
 }
 
-int set_scheduler_policy(const pid_t pid, char *policy_name, const struct sched_param *param, const uint64_t runtime) {
+int set_scheduler_policy(const pid_t pid, char *policy_name, const struct sched_param *param, const uint64_t runtime, const uint64_t deadline) {
     if (!policy_name) {
         fprintf(stderr, "missing policy\n");
         return -1;
@@ -55,19 +55,19 @@ int set_scheduler_policy(const pid_t pid, char *policy_name, const struct sched_
         return -1;
     }
 
-    // add runtime for deadline policy if set
+    // add runtime and deadline for deadline policy if set
     if (policy == SCHED_DEADLINE) {
         const scheduler_attributes_t attributes = {
             .size = sizeof(attributes),
             .policy = policy,
             .runtime = runtime,
-            .deadline = 10000000ULL,
+            .deadline = deadline,
             .period = 0,
             .flags = 0
         };
 
         if (syscall(SYS_sched_setattr, pid, &attributes, 0) < 0) {
-            perror("sched_deadline runtime"); // use perror to print kernel errno
+            perror("sched_deadline"); // use perror to print kernel errno
             return -1;
         }
 
