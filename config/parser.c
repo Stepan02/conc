@@ -248,6 +248,14 @@ int read_config(config_t *config, const char *bundle_path) {
             if (cJSON_IsNumber(deadline) && deadline->valuedouble >= 0) {
                 config->scheduler.deadline = (uint64_t)deadline->valuedouble;
             }
+
+            // default period is 0
+            config->scheduler.period = 0;
+
+            const cJSON *period = cJSON_GetObjectItemCaseSensitive(scheduler, "period");
+            if (cJSON_IsNumber(period) && period->valuedouble >= 0) {
+                config->scheduler.period = (uint64_t)period->valuedouble;
+            }
         }
     }
 

@@ -95,4 +95,5 @@ typedef struct {
     int nice_changed;
     uint64_t runtime;
     uint64_t deadline;
+    uint64_t period;
 } scheduler_config_t;

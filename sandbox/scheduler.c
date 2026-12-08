@@ -22,7 +22,8 @@ static int get_policy(char *policy_name) {
     return -1;
 }
 
-int set_scheduler_policy(const pid_t pid, char *policy_name, const struct sched_param *param, const uint64_t runtime, const uint64_t deadline) {
+int set_scheduler_policy(const pid_t pid, char *policy_name, const uint64_t runtime, const uint64_t deadline,
+                         const uint64_t period, const struct sched_param *param) {
     if (!policy_name) {
         fprintf(stderr, "missing policy\n");
         return -1;
@@ -62,7 +63,7 @@ int set_scheduler_policy(const pid_t pid, char *policy_name, const struct sched_
             .policy = policy,
             .runtime = runtime,
             .deadline = deadline,
-            .period = 0,
+            .period = period,
             .flags = 0
         };
 
