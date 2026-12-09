@@ -1,5 +1,6 @@
 #include "scheduler.h"
 #include <sched.h>
+#include <linux/sched.h>
 #include <stdio.h>
 #include <string.h>
 #include <sys/resource.h>
@@ -22,8 +23,22 @@ static int get_policy(char *policy_name) {
     return -1;
 }
 
+static int get_flag(char *flag_name) {
+    if (!flag_name) return -1;
+
+    if (strcmp(flag_name, "SCHED_FLAG_RESET_ON_FORK") == 0) return SCHED_FLAG_RESET_ON_FORK;
+    if (strcmp(flag_name, "SCHED_FLAG_RECLAIM") == 0) return SCHED_FLAG_RECLAIM;
+    if (strcmp(flag_name, "SCHED_FLAG_DL_OVERRUN") == 0) return SCHED_FLAG_DL_OVERRUN;
+    if (strcmp(flag_name, "SCHED_FLAG_KEEP_POLICY") == 0) return SCHED_FLAG_KEEP_POLICY;
+    if (strcmp(flag_name, "SCHED_FLAG_KEEP_PARAMS") == 0) return SCHED_FLAG_KEEP_PARAMS;
+    if (strcmp(flag_name, "SCHED_FLAG_UTIL_CLAMP_MIN") == 0) return SCHED_FLAG_UTIL_CLAMP_MIN;
+    if (strcmp(flag_name, "SCHED_FLAG_UTIL_CLAMP_MAX") == 0) return SCHED_FLAG_UTIL_CLAMP_MAX;
+
+    return -1;
+}
+
 int set_scheduler_policy(const pid_t pid, char *policy_name, const uint64_t runtime, const uint64_t deadline,
-                         const uint64_t period, const struct sched_param *param) {
+                         const uint64_t period, char **flags, const struct sched_param *param) {
     if (!policy_name) {
         fprintf(stderr, "missing policy\n");
         return -1;
@@ -56,19 +71,42 @@ int set_scheduler_policy(const pid_t pid, char *policy_name, const uint64_t runt
         return -1;
     }
 
-    // add runtime and deadline for deadline policy if set
-    if (policy == SCHED_DEADLINE) {
-        const scheduler_attributes_t attributes = {
+    // create flags mask
+    uint64_t flags_mask = 0;
+    if (flags) {
+        for (size_t i = 0; flags[i] != NULL; i++) {
+            const int flag = get_flag(flags[i]);
+            if (flag < 0) {
+                fprintf(stderr, "invalid scheduler flag %s\n", flags[i]);
+                return -1;
+            }
+
+            flags_mask |= (uint64_t)flag;
+        }
+    }
+
+    // add scheduler attributes
+    if (policy == SCHED_DEADLINE || flags_mask != 0) {
+        scheduler_attributes_t attributes = {
             .size = sizeof(attributes),
             .policy = policy,
-            .runtime = runtime,
-            .deadline = deadline,
-            .period = period,
-            .flags = 0
+            .flags = flags_mask
         };
 
+        // attach priority for sched_fifo and sched_rr
+        if (policy == SCHED_FIFO || policy == SCHED_RR) {
+            attributes.priority = (uint32_t)param->sched_priority;
+        }
+
+        // attach runtime, deadline and period for sched_deadline
+        if (policy == SCHED_DEADLINE) {
+            attributes.runtime = runtime;
+            attributes.deadline = deadline;
+            attributes.period = period;
+        }
+
         if (syscall(SYS_sched_setattr, pid, &attributes, 0) < 0) {
-            perror("sched_deadline"); // use perror to print kernel errno
+            perror("sched_attributes"); // use perror to print kernel errno
             return -1;
         }
 

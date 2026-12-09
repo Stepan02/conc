@@ -96,4 +96,6 @@ typedef struct {
     uint64_t runtime;
     uint64_t deadline;
     uint64_t period;
+    char **flags;
+    int flags_count;
 } scheduler_config_t;

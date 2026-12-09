@@ -256,6 +256,32 @@ int read_config(config_t *config, const char *bundle_path) {
             if (cJSON_IsNumber(period) && period->valuedouble >= 0) {
                 config->scheduler.period = (uint64_t)period->valuedouble;
             }
+
+            const cJSON *flags = cJSON_GetObjectItemCaseSensitive(scheduler, "flags");
+            if (cJSON_IsArray(flags)) {
+                const int count = cJSON_GetArraySize(flags);
+
+                if (count > 0) {
+                    config->scheduler.flags = calloc(count + 1, sizeof(char *)); // flags + null termination
+                    if (!config->scheduler.flags) {
+                        perror("failed to allocate scheduler flags");
+                        cJSON_Delete(config_file);
+
+                        return -1;
+                    }
+
+                    config->scheduler.flags_count = 0;
+
+                    const cJSON *flag = NULL;
+                    cJSON_ArrayForEach(flag, flags) {
+                        if (cJSON_IsString(flag) && flag->valuestring) {
+                            config->scheduler.flags[config->scheduler.flags_count++] = strdup(flag->valuestring);
+                        }
+                    }
+
+                    config->scheduler.flags[config->scheduler.flags_count] = NULL; // add null termination
+                }
+            }
         }
     }
 
@@ -1279,5 +1305,14 @@ void free_config(config_t *config) {
     if (config->scheduler.policy != NULL) {
         free(config->scheduler.policy);
         config->scheduler.policy = NULL;
+    }
+
+    if (config->scheduler.flags != NULL) {
+        for (int i = 0; config->scheduler.flags[i] != NULL; i++) {
+            free(config->scheduler.flags[i]);
+        }
+
+        free(config->scheduler.flags);
+        config->scheduler.flags = NULL;
     }
 }
