@@ -547,18 +547,9 @@ static int container_runtime(void *arg) {
 
     // set rlimits
     if (config->rlimits && config->rlimits_count > 0) {
-        for (int i = 0; i < config->rlimits_count; i++) {
-            if (config->rlimits[i].type && strcmp(config->rlimits[i].type, "RLIMIT_NOFILE") == 0) {
-                struct rlimit rl = {
-                    .rlim_cur = config->rlimits[i].soft_limit,
-                    .rlim_max = config->rlimits[i].hard_limit,
-                };
-
-                if (setrlimit(RLIMIT_NOFILE, &rl) < 0) {
-                    perror("setrlimit");
-                    _exit(1);
-                }
-            }
+        if (set_rlimits(config->rlimits, config->rlimits_count) < 0) {
+            perror("set_rlimits");
+            _exit(1);
         }
     }
 
@@ -1103,7 +1094,6 @@ static int start_container() {
     if (user_notif_enabled) {
         notify_fd = recv_fd(socket_fd);
     }
-
 
     if ((shell_mode && master_fd < 0) || (user_notif_enabled && notify_fd < 0)) {
         perror("failed to receive fds from supervisor");
