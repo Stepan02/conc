@@ -548,7 +548,6 @@ static int container_runtime(void *arg) {
     // set rlimits
     if (config->rlimits && config->rlimits_count > 0) {
         if (set_rlimits(config->rlimits, config->rlimits_count) < 0) {
-            perror("set_rlimits");
             _exit(1);
         }
     }

@@ -227,10 +227,21 @@ static int get_rlimit_type(const char *type) {
 }
 
 int set_rlimits(const rlimit_t *rlimits, const int rlimits_count) {
+    // used rlimits map
+    int used_rlimits[RLIM_NLIMITS] = {0};
+
     for (int i = 0; i < rlimits_count; i++) {
         // get rlimit type
         const int type = get_rlimit_type(rlimits[i].type);
         if (type == -1) {
+            fprintf(stderr, "unknown rlimit type %d\n", type);
+            return -1;
+        }
+
+        // check whether current rlimit type has not been already used
+        if (used_rlimits[type] == 1) {
+            // must throw an error in case of duplicate rlimit types
+            fprintf(stderr, "duplicate rlimit type %s\n", rlimits[i].type);
             return -1;
         }
 
@@ -240,8 +251,12 @@ int set_rlimits(const rlimit_t *rlimits, const int rlimits_count) {
         };
 
         if (setrlimit(type, &rl) < 0) {
+            perror("setrlimit");
             return -1;
         }
+
+        // mark current rlimit as used
+        used_rlimits[type] = 1;
     }
 
     return 0;
