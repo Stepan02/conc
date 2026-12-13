@@ -27,11 +27,13 @@ add_executable(runner main.c
         sandbox/hook.c
         include/types.h
         sandbox/scheduler.c
-        sandbox/scheduler.h)
+        sandbox/scheduler.h
+        sandbox/capabilities.c
+        sandbox/capabilities.h)
 
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(SYSTEMD REQUIRED libsystemd)
 
 target_include_directories(runner PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${SYSTEMD_INCLUDE_DIRS})
 
-target_link_libraries(runner PRIVATE seccomp archive ${SYSTEMD_LIBRARIES})
+target_link_libraries(runner PRIVATE seccomp archive cap ${SYSTEMD_LIBRARIES})

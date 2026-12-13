@@ -27,6 +27,7 @@
 #include "sandbox/ipc.h"
 #include "sandbox/hook.h"
 #include "sandbox/scheduler.h"
+#include "sandbox/capabilities.h"
 
 // global container name variable
 static char container_name[64];
@@ -525,6 +526,13 @@ static int container_runtime(void *arg) {
     if (setgroups(config->user.additional_gids_count, (const gid_t *)config->user.additional_gids) < 0) {
         perror("setgroups");
         _exit(1);
+    }
+
+    // set capabilities
+    if (config->capabilities && config->capabilities_count > 0) {
+        if (set_capabilities(config->capabilities, config->capabilities_count) < 0) {
+            _exit(1);
+        }
     }
 
     // set uid and gid

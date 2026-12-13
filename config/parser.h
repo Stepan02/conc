@@ -43,6 +43,8 @@ typedef struct {
     rlimit_t *rlimits;
     int rlimits_count;
     scheduler_config_t scheduler;
+    char **capabilities;
+    int capabilities_count;
 } config_t;
 
 typedef struct {

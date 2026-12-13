@@ -283,6 +283,32 @@ int read_config(config_t *config, const char *bundle_path) {
                 }
             }
         }
+
+        const cJSON *capabilities = cJSON_GetObjectItemCaseSensitive(process, "capabilities");
+        if (cJSON_IsArray(capabilities)) {
+            const int count = cJSON_GetArraySize(capabilities);
+            if (count > 0) {
+                config->capabilities = calloc(count + 1, sizeof(char *)); // capabilities + null termination
+
+                if (!config->capabilities) {
+                    perror("failed to allocate capabilities");
+                    cJSON_Delete(config_file);
+
+                    return -1;
+                }
+
+                config->capabilities_count = 0;
+
+                const cJSON *capability = NULL;
+                cJSON_ArrayForEach(capability, capabilities) {
+                    if (cJSON_IsString(capability) && capability->valuestring) {
+                        config->capabilities[config->capabilities_count++] = strdup(capability->valuestring);
+                    }
+                }
+
+                config->capabilities[config->capabilities_count] = NULL; // add null termination
+            }
+        }
     }
 
     const cJSON *linux_object = cJSON_GetObjectItemCaseSensitive(config_file, "linux");
@@ -1314,5 +1340,14 @@ void free_config(config_t *config) {
 
         free(config->scheduler.flags);
         config->scheduler.flags = NULL;
+    }
+
+    if (config->capabilities) {
+        for (int i = 0; config->capabilities[i] != NULL; i++) {
+            free(config->capabilities[i]);
+        }
+
+        free(config->capabilities);
+        config->capabilities = NULL;
     }
 }
