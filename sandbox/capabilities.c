@@ -50,6 +50,16 @@ int set_capabilities(char **capabilities, int capabilities_count) {
         capabilities_list[i] = capability;
     }
 
+    // temporarily allow cap_setpcap to allow dropping bounding capabilities
+    const cap_value_t setpcap = CAP_SETPCAP;
+    if (cap_set_flag(state, CAP_EFFECTIVE, 1, &setpcap, CAP_SET) < 0 ||
+        cap_set_flag(state, CAP_PERMITTED, 1, &setpcap, CAP_SET) < 0 ||
+        cap_set_flag(state, CAP_INHERITABLE, 1, &setpcap, CAP_SET) < 0) {
+        perror("enable cap_setpcap for bounding capabilities drop");
+        cap_free(state);
+        return -1;
+    }
+
     // push capabilities to kernel
     if (cap_set_proc(state) < 0) {
         perror("set capabilities");
@@ -64,6 +74,54 @@ int set_capabilities(char **capabilities, int capabilities_count) {
             cap_free(state);
             return -1;
         }
+    }
+
+    // cap_pcap flag
+    int cap_pcap_used = 0;
+
+    // drop unused capabilities
+    for (cap_value_t capability = 0; CAP_IS_SUPPORTED(capability); capability++) {
+        // iterate through all existing capabilities
+        int used = 0;
+
+        // check whether the capability is used
+        for (int j = 0; j < capabilities_count; j++) {
+            if (capabilities_list[j] == capability) {
+                used = 1; // mark the capability as used if it is contained in capabilities list
+
+                // check whether cap_pcap is used
+                if (capabilities_list[j] == CAP_SETPCAP) {
+                    cap_pcap_used = 1;
+                }
+
+                break;
+            }
+        }
+
+        // drop the capability if it is not used
+        if (!used && prctl(PR_CAPBSET_DROP, capability, 0L, 0L, 0L) < 0) {
+            perror("prctl pr_capbset_drop");
+            cap_free(state);
+            return -1;
+        }
+
+        // drop temporary cap_setpcap if it was not set in config
+        if (capability == CAP_SETPCAP && !cap_pcap_used) {
+            if (cap_set_flag(state, CAP_EFFECTIVE, 1, &setpcap, CAP_CLEAR) < 0 ||
+                cap_set_flag(state, CAP_PERMITTED, 1, &setpcap, CAP_CLEAR) < 0 ||
+                cap_set_flag(state, CAP_INHERITABLE, 1, &setpcap, CAP_CLEAR) < 0) {
+                perror("drop cap_setpcap after bounding capabilities drop");
+                cap_free(state);
+                return -1;
+            }
+        }
+    }
+
+    // push complete capabilities to kernel
+    if (cap_set_proc(state) < 0) {
+        perror("set capabilities");
+        cap_free(state);
+        return -1;
     }
 
     // free capabilities memory
