@@ -65,6 +65,16 @@ int read_config(config_t *config, const char *bundle_path) {
     }
 
     // return config object
+    const cJSON *oci_version = cJSON_GetObjectItemCaseSensitive(config_file, "ociVersion");
+    if (cJSON_IsString(oci_version) && oci_version->valuestring != NULL && oci_version->valuestring[0] != '\0') {
+        snprintf(config->oci_version, sizeof(config->oci_version), "%s", oci_version->valuestring);
+    } else {
+        fprintf(stderr, "missing required oci version\n");
+        cJSON_Delete(config_file);
+
+        return -1;
+    }
+
     const cJSON *process = cJSON_GetObjectItemCaseSensitive(config_file, "process");
     if (cJSON_IsObject(process)) {
         const cJSON *terminal = cJSON_GetObjectItemCaseSensitive(process, "terminal");

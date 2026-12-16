@@ -635,8 +635,26 @@ static int create_container(char *argv[], int argc) {
         return 1;
     }
 
+    // write oci version to a file
+    char oci_version_path[512];
+    snprintf(oci_version_path, sizeof(oci_version_path), "%s/oci-version", base_dir);
+
+    const int oci_version_fd = open(oci_version_path, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    if (oci_version_fd != -1) {
+        char oci_version_value[64];
+        const int len = snprintf(oci_version_value, sizeof(oci_version_value), "%s\n", config.oci_version);
+
+        if (write(oci_version_fd, oci_version_value, len) < 0) {
+            perror("failed to set oci version");
+            close(oci_version_fd);
+            return 1;
+        }
+
+        close(oci_version_fd);
+    }
+
     // write shell mode to a file
-    char shell_mode_path[512];
+    char shell_mode_path[PATH_MAX];
     snprintf(shell_mode_path, sizeof(shell_mode_path), "%s/shell-mode", base_dir);
 
     const int shell_mode_fd = open(shell_mode_path, O_WRONLY | O_CREAT | O_TRUNC, 0644);
@@ -777,7 +795,7 @@ static int create_container(char *argv[], int argc) {
         }
 
         fprintf(stdout, "{\n");
-        fprintf(stdout, "  \"ociVersion\": \"1.0.2\",\n");
+        fprintf(stdout, "  \"ociVersion\": \"%s\",\n", config.oci_version);
         fprintf(stdout, "  \"id\": \"%s\",\n", container_name);
         fprintf(stdout, "  \"status\": \"created\",\n");
         fprintf(stdout, "  \"bundle\": \"%s\"\n", bundle_path_value);
@@ -1329,6 +1347,9 @@ static state_t get_container_state() {
     }
 
     // get container status
+    char container_oci_version_path[PATH_MAX];
+    snprintf(container_oci_version_path, sizeof(container_oci_version_path), "%s/oci-version", container_directory);
+
     char container_pid_path[PATH_MAX];
     snprintf(container_pid_path, sizeof(container_pid_path), "%s/container.pid", container_directory);
 
@@ -1343,6 +1364,30 @@ static state_t get_container_state() {
 
     char container_paused_file_path[PATH_MAX];
     snprintf(container_paused_file_path, sizeof(container_paused_file_path), "/tmp/runner-%s/paused", container_name);
+
+    // get container oci version
+    if (access(container_oci_version_path, F_OK) == 0) {
+        const int fd = open(container_oci_version_path, O_RDONLY);
+        if (fd < 0) {
+            perror("open container oci version");
+            _exit(1);
+        }
+
+        char oci_version_buffer[64] = {0};
+        const ssize_t bytes = read(fd, oci_version_buffer, sizeof(oci_version_buffer) - 1);
+        close(fd);
+
+        if (bytes < 0) {
+            fprintf(stderr, "read container oci version\n");
+            _exit(1);
+        }
+
+        // add null termination
+        oci_version_buffer[bytes] = '\0';
+        oci_version_buffer[strcspn(oci_version_buffer, "\r\n")] = '\0';
+
+        snprintf(state.oci_version, sizeof(state.oci_version), "%s", oci_version_buffer);
+    }
 
     if (access(container_pid_path, F_OK) == 0) {
         snprintf(state.status, sizeof(state.status), "running");
@@ -1554,7 +1599,7 @@ int main(const int argc, char *argv[]) {
         state_t state = get_container_state();
 
         printf("{\n");
-        printf("  \"ociVersion\": \"1.0.2\",\n");
+        printf("  \"ociVersion\": \"%s\",\n", state.oci_version);
         printf("  \"id\": \"%s\",\n", state.container_id);
         printf("  \"status\": \"%s\",\n", state.status);
         if (state.pid > 0) {

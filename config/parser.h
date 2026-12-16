@@ -4,6 +4,7 @@
 #include "include/types.h"
 
 typedef struct {
+    char oci_version[64];
     bool shell_mode;
     filesystem_config_t filesystem;
     char custom_hostname[256];
