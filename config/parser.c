@@ -26,8 +26,49 @@ int read_config(config_t *config, const char *bundle_path) {
     free_config(config);
     memset(config, 0, sizeof(config_t));
 
+    // set default config values
     // shell runtime is enabled by default (1 = enabled, 0 = disabled)
     config->shell_mode = 1;
+
+    // no additional gids by default
+    config->user.additional_gids = NULL;
+    config->user.additional_gids_count = 0;
+
+    // default umask
+    config->umask = -1;
+
+    // default console size
+    config->console_height = 24;
+    config->console_width = 80;
+
+    // default scheduler priority is 0
+    config->scheduler.priority = 0;
+
+    // default scheduler nice is 0
+    config->scheduler.nice = 0;
+    config->scheduler.nice_changed = 0;
+
+    // default scheduler runtime is 0
+    config->scheduler.runtime = 0;
+
+    // default scheduler deadline is 0
+    config->scheduler.deadline = 0;
+
+    // default scheduler period is 0
+    config->scheduler.period = 0;
+
+    // default pid limit is 0
+    config->pid_limit = 0;
+
+    // default oom score adj is 0
+    config->oom_score_adj = 0;
+
+    // no readonly paths by default
+    config->readonly_paths = NULL;
+    config->readonly_paths_count = 0;
+
+    // no masked paths by default
+    config->masked_paths = NULL;
 
     // open config.json file
     FILE *fp = fopen(config_path, "rb");
@@ -82,10 +123,6 @@ int read_config(config_t *config, const char *bundle_path) {
             config->shell_mode = cJSON_IsTrue(terminal);
         }
 
-        // no additional gids by default
-        config->user.additional_gids = NULL;
-        config->user.additional_gids_count = 0;
-
         const cJSON *user = cJSON_GetObjectItemCaseSensitive(process, "user");
         if (cJSON_IsObject(user)) {
             const cJSON *uid = cJSON_GetObjectItemCaseSensitive(user, "uid");
@@ -121,8 +158,6 @@ int read_config(config_t *config, const char *bundle_path) {
                     }
                 }
             }
-
-            config->umask = -1;
 
             const cJSON *umask = cJSON_GetObjectItemCaseSensitive(user, "umask");
             if (cJSON_IsNumber(umask)) {
@@ -165,9 +200,6 @@ int read_config(config_t *config, const char *bundle_path) {
                 config->env_variables[config->env_variables_count] = NULL; // add null termination
             }
         }
-
-        config->console_height = 24;
-        config->console_width = 80;
 
         const cJSON *console_size = cJSON_GetObjectItemCaseSensitive(process, "consoleSize");
         if (cJSON_IsObject(console_size)) {
@@ -225,17 +257,11 @@ int read_config(config_t *config, const char *bundle_path) {
                 config->scheduler.policy = strdup(policy->valuestring);
             }
 
-            // default priority is 0
-            config->scheduler.priority = 0;
 
             const cJSON *priority = cJSON_GetObjectItemCaseSensitive(scheduler, "priority");
             if (cJSON_IsNumber(priority)) {
                 config->scheduler.priority = priority->valueint;
             }
-
-            // default nice is 0
-            config->scheduler.nice = 0;
-            config->scheduler.nice_changed = 0;
 
             const cJSON *nice = cJSON_GetObjectItemCaseSensitive(scheduler, "nice");
             if (cJSON_IsNumber(nice)) {
@@ -243,24 +269,15 @@ int read_config(config_t *config, const char *bundle_path) {
                 config->scheduler.nice_changed = 1;
             }
 
-            // default runtime is 0
-            config->scheduler.runtime = 0;
-
             const cJSON *runtime = cJSON_GetObjectItemCaseSensitive(scheduler, "runtime");
             if (cJSON_IsNumber(runtime) && runtime->valuedouble >= 0) {
                 config->scheduler.runtime = (uint64_t)runtime->valuedouble;
             }
 
-            // default deadline is 0
-            config->scheduler.deadline = 0;
-
             const cJSON *deadline = cJSON_GetObjectItemCaseSensitive(scheduler, "deadline");
             if (cJSON_IsNumber(deadline) && deadline->valuedouble >= 0) {
                 config->scheduler.deadline = (uint64_t)deadline->valuedouble;
             }
-
-            // default period is 0
-            config->scheduler.period = 0;
 
             const cJSON *period = cJSON_GetObjectItemCaseSensitive(scheduler, "period");
             if (cJSON_IsNumber(period) && period->valuedouble >= 0) {
@@ -459,8 +476,6 @@ int read_config(config_t *config, const char *bundle_path) {
                 }
             }
 
-            config->pid_limit = 0;
-
             const cJSON *pids = cJSON_GetObjectItemCaseSensitive(resources, "pids");
             if (cJSON_IsObject(pids)) {
                 const cJSON *limit = cJSON_GetObjectItemCaseSensitive(pids, "limit");
@@ -468,8 +483,6 @@ int read_config(config_t *config, const char *bundle_path) {
                     config->pid_limit = (uint64_t) limit->valuedouble;
                 }
             }
-
-            config->oom_score_adj = 0;
 
             const cJSON *oom_score_adj = cJSON_GetObjectItemCaseSensitive(resources, "oomScoreAdj");
             if (cJSON_IsNumber(oom_score_adj)) {
@@ -511,8 +524,6 @@ int read_config(config_t *config, const char *bundle_path) {
             }
         }
 
-        config->readonly_paths = NULL;
-
         const cJSON *readonly_paths = cJSON_GetObjectItemCaseSensitive(linux_object, "readonlyPaths");
         if (cJSON_IsArray(readonly_paths)) {
             const int count = cJSON_GetArraySize(readonly_paths);
@@ -526,8 +537,6 @@ int read_config(config_t *config, const char *bundle_path) {
                     return -1;
                 }
 
-                config->readonly_paths_count = 0;
-
                 const cJSON *path = NULL;
                 cJSON_ArrayForEach(path, readonly_paths) {
                     if (cJSON_IsString(path) && path->valuestring) {
@@ -539,7 +548,6 @@ int read_config(config_t *config, const char *bundle_path) {
             }
         }
 
-        config->masked_paths = NULL;
 
         const cJSON *masked_paths = cJSON_GetObjectItemCaseSensitive(linux_object, "maskedPaths");
         if (cJSON_IsArray(masked_paths)) {
