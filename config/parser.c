@@ -70,6 +70,15 @@ int read_config(config_t *config, const char *bundle_path) {
     // no masked paths by default
     config->masked_paths = NULL;
 
+    // default seccomp errno is eperm
+    config->seccomp.default_errno = EPERM;
+
+    // writable filesystem by default
+    config->filesystem.readonly_fs = false;
+
+    // default rootfs path is rootfs
+    snprintf(config->filesystem.rootfs_path, sizeof(config->filesystem.rootfs_path), "rootfs");
+
     // open config.json file
     FILE *fp = fopen(config_path, "rb");
     if (!fp) {
@@ -610,8 +619,6 @@ int read_config(config_t *config, const char *bundle_path) {
                 config->seccomp.default_action = strdup(default_action->valuestring);
             }
 
-            config->seccomp.default_errno = EPERM;
-
             const cJSON *default_errno_return = cJSON_GetObjectItemCaseSensitive(seccomp, "defaultErrnoRet");
             if (cJSON_IsNumber(default_errno_return)) {
                 config->seccomp.default_errno = default_errno_return->valueint;
@@ -742,9 +749,6 @@ int read_config(config_t *config, const char *bundle_path) {
             }
         }
     }
-
-    snprintf(config->filesystem.rootfs_path, sizeof(config->filesystem.rootfs_path), "rootfs");
-    config->filesystem.readonly_fs = false;
 
     const cJSON *root = cJSON_GetObjectItemCaseSensitive(config_file, "root");
     if (cJSON_IsObject(root)) {
