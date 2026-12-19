@@ -1,4 +1,4 @@
-#include "security.h"
+#include "syscall.h"
 #include <seccomp.h>
 #include <linux/seccomp.h>
 #include <stdio.h>
@@ -7,7 +7,6 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
-#include <sys/prctl.h>
 #include <sys/ioctl.h>
 #include <sys/sysinfo.h>
 #include "include/types.h"
@@ -17,7 +16,7 @@ struct resources {
     uint64_t current;
 };
 
-static struct resources read_resources(pid_t pid) {
+static struct resources read_resources(const pid_t pid) {
     struct resources response = {.max = 0, .current = 0};
 
     char full_path[256];
@@ -226,7 +225,7 @@ static struct seccomp_notif_resp syscall_emulator(const struct seccomp_notif *re
         }
 
         // get cgroups info
-        const struct resources memory = read_resources(request->pid);
+        const struct resources memory = read_resources((pid_t)request->pid);
 
         // set cgroup values if set
         if (memory.max > 0) {
@@ -249,7 +248,7 @@ static struct seccomp_notif_resp syscall_emulator(const struct seccomp_notif *re
         }
 
         // write sysinfo to child
-        if (memory_write(request->pid, remote_address, &info, sizeof(info)) < 0) {
+        if (memory_write((pid_t)request->pid, remote_address, &info, sizeof(info)) < 0) {
             response.error = -EFAULT;
         } else {
             response.error = 0;
@@ -281,7 +280,7 @@ int syscall_handler(const int notify_fd) {
     }
 
     // get response
-    struct seccomp_notif_resp response = {};
+    struct seccomp_notif_resp response;
     response = syscall_emulator(&request);
 
     // send the response

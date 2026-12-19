@@ -15,13 +15,13 @@
 #include <termios.h>
 #include <sys/socket.h>
 #include <sys/syscall.h>
-#include <sys/resource.h>
 #include <grp.h>
 #include <sys/prctl.h>
+#include <stdalign.h>
 #include "config/parser.h"
 #include "filesystem/fs.h"
 #include "sandbox/resources.h"
-#include "sandbox/security.h"
+#include "sandbox/syscall.h"
 #include "sandbox/network.h"
 #include "sandbox/user.h"
 #include "sandbox/ipc.h"
@@ -36,9 +36,8 @@ static char container_name[64];
 static char file_sources[10][512];
 static int file_count = 0;
 
-// setup child process stack and command variable
-#define STACK_SIZE (1024 * 1024)
-static char child_stack[STACK_SIZE];
+// setup child process stack
+static alignas(16) char child_stack[1024 * 1024];
 
 static int container_runtime(void *arg) {
     const uintptr_t *args = arg;
@@ -838,7 +837,7 @@ static int create_container(char *argv[], int argc) {
 
     // clone child
     uintptr_t child_args[3] = { (uintptr_t)&config, sync_sockets[1], slave_fd };
-    const pid_t child_pid = clone(container_runtime, child_stack + STACK_SIZE, config.namespaces | SIGCHLD, child_args);
+    const pid_t child_pid = clone(container_runtime, child_stack + sizeof(child_stack), config.namespaces | SIGCHLD, child_args);
 
     if (child_pid == -1) {
         perror("clone");
