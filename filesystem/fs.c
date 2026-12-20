@@ -14,42 +14,6 @@
 
 char merged[PATH_MAX + 32];
 
-int copy_file(const char *source_path, const char *destination_path) {
-    const int source_fd = open(source_path, O_RDONLY);
-    if (source_fd == -1) {
-        perror("open src file");
-        return -1;
-    }
-
-    struct stat st;
-    if (fstat(source_fd, &st) < 0) {
-        close(source_fd);
-        return -1;
-    }
-
-    const int destination_fd = open(destination_path, O_WRONLY | O_CREAT | O_TRUNC, st.st_mode);
-    if (destination_fd < 0) {
-        perror("open target path");
-        close(source_fd);
-        return -1;
-    }
-
-    char file_buffer[8192];
-    ssize_t bytes;
-    while ((bytes = read(source_fd, file_buffer, sizeof(file_buffer))) > 0) {
-        if (write(destination_fd, file_buffer, bytes) != bytes) {
-            perror("write file");
-            close(source_fd);
-            close(destination_fd);
-            return -1;
-        }
-    }
-
-    close(source_fd);
-    close(destination_fd);
-    return 0;
-}
-
 int remove_directory(const char *path) {
     DIR *d = opendir(path);
     if (!d) {
@@ -174,13 +138,13 @@ int mount_overlayfs(const char *rootfs_path, const char *container_name, const i
     snprintf(upper_directory_layer, sizeof(upper_directory_layer), "upperdir=%s", upper_directory);
     snprintf(work_directory_layer, sizeof(work_directory_layer), "workdir=%s", work_directory);
 
-    pid_t fpid = fork(); // fuse-overlayfs pid
-    if (fpid == -1) {
+    const pid_t fuse_pid = fork(); // fuse-overlayfs pid
+    if (fuse_pid == -1) {
         perror("fork fuse-overlayfs");
         return -1;
     }
 
-    if (fpid == 0) {
+    if (fuse_pid == 0) {
         execlp("fuse-overlayfs", "fuse-overlayfs",
                "-o", lower_directory_layer,
                "-o", upper_directory_layer,
@@ -191,7 +155,7 @@ int mount_overlayfs(const char *rootfs_path, const char *container_name, const i
         _exit(1);
     }
 
-    waitpid(fpid, NULL, 0);
+    waitpid(fuse_pid, NULL, 0);
 
     struct stat st_merged;
     int mounted = 0;

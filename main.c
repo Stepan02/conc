@@ -32,10 +32,6 @@
 // global container name variable
 static char container_name[64];
 
-// global files to copy buffers
-static char file_sources[10][512];
-static int file_count = 0;
-
 // setup child process stack
 static alignas(16) char child_stack[1024 * 1024];
 
@@ -98,26 +94,6 @@ static int container_runtime(void *arg) {
     }
 
     snprintf(merged, sizeof(merged), "/tmp/runner-%s/merged", container_name);
-
-    // copy files if provided
-    for (int i = 0; i < file_count; i++) {
-        // get filename
-        const char *filename = strrchr(file_sources[i], '/');
-        if (filename) {
-            filename++;
-        } else {
-            filename = file_sources[i];
-        }
-
-        // get target path
-        char target_path[PATH_MAX * 2];
-        snprintf(target_path, sizeof(target_path), "%s/%s", merged, filename);
-
-        if (copy_file(file_sources[i], target_path) != 0) {
-            fprintf(stderr, "copy failed\n");
-            _exit(1);
-        }
-    }
 
     // check merged mountpoint
     if (mount(merged, merged, NULL, MS_BIND, NULL) == -1) {

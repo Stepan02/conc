@@ -1,7 +1,6 @@
 #pragma once
 #include <linux/limits.h>
 
-int copy_file(const char *source_path, const char *destination_path);
 int remove_directory(const char *path);
 int mount_overlayfs(const char *rootfs_path, const char *container_name, int disk_limit);
 int unmount_fs(const char *container_name);
