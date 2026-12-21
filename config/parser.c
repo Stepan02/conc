@@ -74,7 +74,7 @@ int read_config(config_t *config, const char *bundle_path) {
     config->seccomp.default_errno = EPERM;
 
     // writable filesystem by default
-    config->filesystem.readonly_fs = false;
+    config->filesystem.readonly_fs = 0;
 
     // default rootfs path is rootfs
     snprintf(config->filesystem.rootfs_path, sizeof(config->filesystem.rootfs_path), "rootfs");

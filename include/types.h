@@ -1,7 +1,6 @@
 #pragma once
 #include <linux/limits.h>
 #include <stdint.h>
-#include <stdbool.h>
 
 typedef struct {
     char *key;
@@ -10,7 +9,7 @@ typedef struct {
 
 typedef struct {
     char rootfs_path[PATH_MAX];
-    bool readonly_fs;
+    int readonly_fs;
 } filesystem_config_t;
 
 typedef struct {

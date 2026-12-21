@@ -1,11 +1,10 @@
 #pragma once
-#include <stdbool.h>
 #include <linux/limits.h>
 #include "include/types.h"
 
 typedef struct {
     char oci_version[64];
-    bool shell_mode;
+    int shell_mode;
     filesystem_config_t filesystem;
     char custom_hostname[256];
     mount_t *mounts;
@@ -24,7 +23,7 @@ typedef struct {
     int namespaces;
     int pid_limit;
     char cwd[PATH_MAX];
-    bool no_new_privileges;
+    int no_new_privileges;
     int console_width;
     int console_height;
     char **readonly_paths;
