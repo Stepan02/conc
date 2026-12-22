@@ -11,8 +11,8 @@ add_executable(runner main.c
         filesystem/fs.c
         sandbox/resources.h
         sandbox/resources.c
-        sandbox/security.h
-        sandbox/security.c
+        sandbox/syscall.h
+        sandbox/syscall.c
         sandbox/network.h
         sandbox/network.c
         sandbox/user.h
