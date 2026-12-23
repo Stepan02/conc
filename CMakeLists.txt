@@ -37,3 +37,10 @@ pkg_check_modules(SYSTEMD REQUIRED libsystemd)
 target_include_directories(runner PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${SYSTEMD_INCLUDE_DIRS})
 
 target_link_libraries(runner PRIVATE seccomp archive cap ${SYSTEMD_LIBRARIES})
+
+option(ENABLE_ASAN "Enable AddressSanitizer" OFF)
+
+if (ENABLE_ASAN)
+    target_compile_options(runner PRIVATE -fsanitize=address -g)
+    target_link_options(runner PRIVATE -fsanitize=address)
+endif()
