@@ -558,7 +558,7 @@ static int container_runtime(void *arg) {
     return 0;
 }
 
-static int create_container(char *argv[], int argc) {
+static int create_container(char *argv[], int argc, int verbose_output) {
     char *bundle_set_value = NULL;
     char *console_socket_path = NULL;
     char *pid_file_path = NULL;
@@ -597,6 +597,7 @@ static int create_container(char *argv[], int argc) {
     config_t config = {0};
 
     if (read_config(&config, bundle_set_value) < 0) {
+        free_config(&config);
         perror("read config");
         return 1;
     }
@@ -769,13 +770,16 @@ static int create_container(char *argv[], int argc) {
             }
         }
 
-        fprintf(stdout, "{\n");
-        fprintf(stdout, "  \"ociVersion\": \"%s\",\n", config.oci_version);
-        fprintf(stdout, "  \"id\": \"%s\",\n", container_name);
-        fprintf(stdout, "  \"status\": \"created\",\n");
-        fprintf(stdout, "  \"bundle\": \"%s\"\n", bundle_path_value);
-        fprintf(stdout, "}\n");
-        fflush(stdout);
+        // print container details if verbose output is enabled
+        if (verbose_output) {
+            fprintf(stdout, "{\n");
+            fprintf(stdout, "  \"ociVersion\": \"%s\",\n", config.oci_version);
+            fprintf(stdout, "  \"id\": \"%s\",\n", container_name);
+            fprintf(stdout, "  \"status\": \"created\",\n");
+            fprintf(stdout, "  \"bundle\": \"%s\"\n", bundle_path_value);
+            fprintf(stdout, "}\n");
+            fflush(stdout);
+        }
 
         close(socket_fd);
         free_config(&config);
@@ -1520,7 +1524,7 @@ int main(const int argc, char *argv[]) {
             return 1;
         }
 
-        return create_container(argv, argc);
+        return create_container(argv, argc, 1); // print container creation details
     }
 
     // start command
@@ -1530,6 +1534,40 @@ int main(const int argc, char *argv[]) {
             return 1;
         }
 
+        snprintf(container_name, sizeof(container_name), "%s", argv[2]);
+        return start_container();
+    }
+
+    // run command
+    if (strcmp(argv[1], "run") == 0) {
+        if (argc < 3) {
+            fprintf(stderr, "missing container name\n");
+            return 1;
+        }
+
+        // fork container create process
+        const pid_t create_container_pid = fork();
+        if (create_container_pid < 0) {
+            perror("fork create container");
+            return 1;
+        }
+
+        if (create_container_pid == 0) {
+            _exit(create_container(argv, argc, 0)); // do not print container creation details
+        }
+
+        // create container
+        int status = 0;
+        if (waitpid(create_container_pid, &status, 0) < 0) {
+            perror("waitpid");
+            return 1;
+        }
+
+        if (!WIFEXITED(status) || WEXITSTATUS(status) != 0) {
+            return 1;
+        }
+
+        // start container
         snprintf(container_name, sizeof(container_name), "%s", argv[2]);
         return start_container();
     }
