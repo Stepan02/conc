@@ -66,9 +66,9 @@ int remove_directory(const char *path) {
 }
 
 int unmount_fs(const char *container_name) {
-    snprintf(merged, sizeof(merged), "/tmp/runner-%s/merged", container_name);
+    snprintf(merged, sizeof(merged), "/tmp/conc/%s/merged", container_name);
     char base_directory[PATH_MAX];
-    snprintf(base_directory, sizeof(base_directory), "/tmp/runner-%s", container_name);
+    snprintf(base_directory, sizeof(base_directory), "/tmp/conc/%s", container_name);
 
     // unmount merged directory
     if (umount2(merged, MNT_DETACH) == -1 && errno != EINVAL && errno != ENOENT) {
@@ -89,7 +89,7 @@ int mount_overlayfs(const char *rootfs_path, const char *container_name, const i
     char upper_directory[PATH_MAX + 32];
     char work_directory[PATH_MAX + 32];
 
-    snprintf(base_directory, sizeof(base_directory), "/tmp/runner-%s", container_name);
+    snprintf(base_directory, sizeof(base_directory), "/tmp/conc/%s", container_name);
     snprintf(upper_directory, sizeof(upper_directory), "%s/upper", base_directory);
     snprintf(work_directory, sizeof(work_directory), "%s/work", base_directory);
     snprintf(merged, sizeof(merged), "%s/merged", base_directory);

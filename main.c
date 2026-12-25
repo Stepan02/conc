@@ -54,7 +54,7 @@ static int container_runtime(void *arg) {
     // read bundle path if set
     char bundle_path[PATH_MAX] = {0};
     char container_bundle_path[PATH_MAX];
-    snprintf(container_bundle_path, sizeof(container_bundle_path), "/tmp/runner-%s/bundle-path", container_name);
+    snprintf(container_bundle_path, sizeof(container_bundle_path), "/tmp/conc/%s/bundle-path", container_name);
 
     // read it if the file exists
     const int fd = open(container_bundle_path, O_RDONLY);
@@ -93,7 +93,7 @@ static int container_runtime(void *arg) {
         _exit(1);
     }
 
-    snprintf(merged, sizeof(merged), "/tmp/runner-%s/merged", container_name);
+    snprintf(merged, sizeof(merged), "/tmp/conc/%s/merged", container_name);
 
     // check merged mountpoint
     if (mount(merged, merged, NULL, MS_BIND, NULL) == -1) {
@@ -498,7 +498,7 @@ static int container_runtime(void *arg) {
     }
 
     // set groups
-    if (setgroups(config->user.additional_gids_count, (const gid_t *)config->user.additional_gids) < 0) {
+    if (setgroups(config->user.additional_gids_count, (const gid_t *) config->user.additional_gids) < 0) {
         perror("setgroups");
         _exit(1);
     }
@@ -525,7 +525,7 @@ static int container_runtime(void *arg) {
 
     // set umask if specified
     if (config->umask != -1) {
-        umask((mode_t)config->umask);
+        umask((mode_t) config->umask);
     }
 
     // set rlimits
@@ -602,12 +602,20 @@ static int create_container(char *argv[], int argc, int verbose_output) {
         return 1;
     }
 
+    // create containers root directory
+    if (mkdir("/tmp/conc", 0777) < 0 && errno != EEXIST) {
+        perror("failed to create containers directory");
+        free_config(&config);
+        return 1;
+    }
+
     // prepare container base directory
     char base_dir[256];
-    snprintf(base_dir, sizeof(base_dir), "/tmp/runner-%s", container_name);
+    snprintf(base_dir, sizeof(base_dir), "/tmp/conc/%s", container_name);
 
     if (mkdir(base_dir, 0755) < 0) {
         perror("failed to create base directory");
+        free_config(&config);
         return 1;
     }
 
@@ -704,7 +712,7 @@ static int create_container(char *argv[], int argc, int verbose_output) {
 
     unlink(socket_path);
 
-    if (bind(socket_fd, (struct sockaddr *)&address, sizeof(address)) < 0) {
+    if (bind(socket_fd, (struct sockaddr *) &address, sizeof(address)) < 0) {
         perror("failed to bind socket");
         close(socket_fd);
         return 1;
@@ -758,7 +766,7 @@ static int create_container(char *argv[], int argc, int verbose_output) {
                     console_address.sun_family = AF_UNIX;
                     strncpy(console_address.sun_path, console_socket_path, sizeof(console_address.sun_path) - 1);
 
-                    if (connect(console_socket, (struct sockaddr *)&console_address, sizeof(console_address)) == 0) {
+                    if (connect(console_socket, (struct sockaddr *) &console_address, sizeof(console_address)) == 0) {
                         send_fd(console_socket, master_fd);
                     }
 
@@ -816,7 +824,7 @@ static int create_container(char *argv[], int argc, int verbose_output) {
     }
 
     // clone child
-    uintptr_t child_args[3] = { (uintptr_t)&config, sync_sockets[1], slave_fd };
+    uintptr_t child_args[3] = {(uintptr_t) & config, sync_sockets[1], slave_fd};
     const pid_t child_pid = clone(container_runtime, child_stack + sizeof(child_stack), config.namespaces | SIGCHLD, child_args);
 
     if (child_pid == -1) {
@@ -856,7 +864,7 @@ static int create_container(char *argv[], int argc, int verbose_output) {
 
     // create and assign cgroup
     if (allocate_resources(child_pid, config.ram_limit, config.cpu_limit,
-        config.pid_limit, config.devices.items, config.devices.count, config.devices.global_allow) < 0) {
+                           config.pid_limit, config.devices.items, config.devices.count, config.devices.global_allow) < 0) {
         fprintf(stderr, "allocate_resources\n");
 
         // kill child
@@ -1010,7 +1018,7 @@ static int create_container(char *argv[], int argc, int verbose_output) {
 static int start_container() {
     // connect to container sync socket
     char socket_path[512];
-    snprintf(socket_path, sizeof(socket_path), "/tmp/runner-%s/sync.sock", container_name);
+    snprintf(socket_path, sizeof(socket_path), "/tmp/conc/%s/sync.sock", container_name);
 
     const int socket_fd = socket(AF_UNIX, SOCK_STREAM, 0);
     if (socket_fd < 0) {
@@ -1023,7 +1031,7 @@ static int start_container() {
     strncpy(address.sun_path, socket_path, sizeof(address.sun_path) - 1);
     address.sun_path[sizeof(address.sun_path) - 1] = '\0';
 
-    if (connect(socket_fd, (struct sockaddr *)&address, sizeof(address)) < 0) {
+    if (connect(socket_fd, (struct sockaddr *) &address, sizeof(address)) < 0) {
         perror("failed to connect socket");
         close(socket_fd);
         return -1;
@@ -1037,7 +1045,7 @@ static int start_container() {
 
     // load shell mode from shell-mode file
     char shell_mode_path[512];
-    snprintf(shell_mode_path, sizeof(shell_mode_path), "/tmp/runner-%s/shell-mode", container_name);
+    snprintf(shell_mode_path, sizeof(shell_mode_path), "/tmp/conc/%s/shell-mode", container_name);
 
     int shell_mode = 0;
     const int shell_mode_fd = open(shell_mode_path, O_RDONLY);
@@ -1051,7 +1059,7 @@ static int start_container() {
 
     // load console width and height from console-size file
     char console_size_path[512];
-    snprintf(console_size_path, sizeof(console_size_path), "/tmp/runner-%s/console-size", container_name);
+    snprintf(console_size_path, sizeof(console_size_path), "/tmp/conc/%s/console-size", container_name);
 
     int console_height = 0;
     int console_width = 0;
@@ -1072,8 +1080,8 @@ static int start_container() {
                 const long columns = strtol(endptr, NULL, 10);
 
                 if (errno == 0 && rows > 0 && columns > 0 && rows <= 65535 && columns <= 65535) {
-                    console_height = (int)rows;
-                    console_width = (int)columns;
+                    console_height = (int) rows;
+                    console_width = (int) columns;
                 }
             }
         }
@@ -1223,7 +1231,8 @@ static int start_container() {
     }
 
     char sync;
-    while (read(socket_fd, &sync, 1) > 0) {}
+    while (read(socket_fd, &sync, 1) > 0) {
+    }
     close(socket_fd);
 
     if (notify_fd >= 0) {
@@ -1236,7 +1245,7 @@ static int start_container() {
 static int kill_container(const int signal_number) {
     // get container pid
     char container_pid_path[512];
-    snprintf(container_pid_path, sizeof(container_pid_path), "/tmp/runner-%s/container.pid", container_name);
+    snprintf(container_pid_path, sizeof(container_pid_path), "/tmp/conc/%s/container.pid", container_name);
 
     const int fd = open(container_pid_path, O_RDONLY);
     if (fd < 0) {
@@ -1267,7 +1276,7 @@ static int kill_container(const int signal_number) {
 static int delete_container() {
     // check whether the container exists
     char container_directory[512];
-    snprintf(container_directory, sizeof(container_directory), "/tmp/runner-%s", container_name);
+    snprintf(container_directory, sizeof(container_directory), "/tmp/conc/%s", container_name);
 
     if (access(container_directory, F_OK) < 0) {
         fprintf(stderr, "container does not exist\n");
@@ -1318,7 +1327,7 @@ static state_t get_container_state() {
 
     // check whether the container exists
     char container_directory[512];
-    snprintf(container_directory, sizeof(container_directory), "/tmp/runner-%s", container_name);
+    snprintf(container_directory, sizeof(container_directory), "/tmp/conc/%s", container_name);
 
     if (access(container_directory, F_OK) < 0) {
         fprintf(stderr, "container does not exist\n");
@@ -1342,7 +1351,7 @@ static state_t get_container_state() {
     snprintf(container_bundle_path, sizeof(container_bundle_path), "%s/bundle-path", container_directory);
 
     char container_paused_file_path[PATH_MAX];
-    snprintf(container_paused_file_path, sizeof(container_paused_file_path), "/tmp/runner-%s/paused", container_name);
+    snprintf(container_paused_file_path, sizeof(container_paused_file_path), "/tmp/conc/%s/paused", container_name);
 
     // get container oci version
     if (access(container_oci_version_path, F_OK) == 0) {
@@ -1394,13 +1403,9 @@ static state_t get_container_state() {
         const pid_t pid = (pid_t) strtol(pid_buffer, NULL, 10);
 
         state.pid = pid;
-    }
-
-    else if (access(container_exit_code_path, F_OK) == 0) {
+    } else if (access(container_exit_code_path, F_OK) == 0) {
         snprintf(state.status, sizeof(state.status), "stopped");
-    }
-
-    else if (access(container_sync_socket_path, F_OK) == 0) {
+    } else if (access(container_sync_socket_path, F_OK) == 0) {
         snprintf(state.status, sizeof(state.status), "created");
     }
 
@@ -1431,7 +1436,7 @@ static state_t get_container_state() {
 static int set_container_state(const int state) {
     // get container pid
     char container_pid_path[512];
-    snprintf(container_pid_path, sizeof(container_pid_path), "/tmp/runner-%s/container.pid", container_name);
+    snprintf(container_pid_path, sizeof(container_pid_path), "/tmp/conc/%s/container.pid", container_name);
 
     const int fd = open(container_pid_path, O_RDONLY);
     if (fd < 0) {
@@ -1458,7 +1463,7 @@ static int set_container_state(const int state) {
     }
 
     char container_paused_file_path[PATH_MAX];
-    snprintf(container_paused_file_path, sizeof(container_paused_file_path), "/tmp/runner-%s/paused", container_name);
+    snprintf(container_paused_file_path, sizeof(container_paused_file_path), "/tmp/conc/%s/paused", container_name);
 
     // create paused file if the container is paused
     if (state == 1) {
@@ -1480,35 +1485,39 @@ static int set_container_state(const int state) {
 }
 
 static void list_containers() {
-    DIR *tmp_directory = opendir("/tmp");
-    if (!tmp_directory) {
-        perror("failed to open tmp directory");
+    DIR *containers_directory = opendir("/tmp/conc");
+    if (!containers_directory) {
+        perror("failed to open containers directory");
         return;
     }
 
     printf("ID\t\tPID\tSTATUS\t\tBUNDLE\n");
 
     struct dirent *entry;
-    while ((entry = readdir(tmp_directory)) != NULL) {
-        // get directories starting on "runner-"
-        if (entry->d_type == DT_DIR && strncmp(entry->d_name, "runner-", 7) == 0) {
-            const char *name = entry->d_name + 7;
-
-            snprintf(container_name, sizeof(container_name), "%s", name);
-
-            // get container state
-            state_t state = get_container_state();
-
-            // print container metadata
-            printf("%-10s\t%d\t%-10s\t%s\n",
-                state.container_id,
-                state.pid,
-                state.status,
-                state.bundle_path);
+    while ((entry = readdir(containers_directory)) != NULL) {
+        // skip . and ..
+        if (strcmp(entry->d_name, ".") == 0 || strcmp(entry->d_name, "..") == 0) {
+            continue;
         }
+
+        if (entry->d_type != DT_DIR) {
+            continue;
+        }
+
+        snprintf(container_name, sizeof(container_name), "%s", entry->d_name);
+
+        // get container state
+        state_t state = get_container_state();
+
+        // print container metadata
+        printf("%-10s\t%d\t%-10s\t%s\n",
+               state.container_id,
+               state.pid,
+               state.status,
+               state.bundle_path);
     }
 
-    closedir(tmp_directory);
+    closedir(containers_directory);
 }
 
 int main(const int argc, char *argv[]) {
@@ -1583,7 +1592,7 @@ int main(const int argc, char *argv[]) {
 
         int signal_number = 15; // default sigterm
         if (argc > 3) {
-            signal_number = (int)strtol(argv[3], NULL, 10);
+            signal_number = (int) strtol(argv[3], NULL, 10);
         }
 
         return kill_container(signal_number);
@@ -1653,7 +1662,7 @@ int main(const int argc, char *argv[]) {
     // list command
     if (strcmp(argv[1], "list") == 0) {
         list_containers();
-        return  0;
+        return 0;
     }
 
     fprintf(stderr, "unknown command %s\n", argv[1]);
