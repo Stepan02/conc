@@ -1485,13 +1485,17 @@ static int set_container_state(const int state) {
 }
 
 static void list_containers() {
+    printf("ID\t\tPID\tSTATUS\t\tBUNDLE\n");
+
     DIR *containers_directory = opendir("/tmp/conc");
     if (!containers_directory) {
-        perror("failed to open containers directory");
+        // nonexistent containers directory means no containers exists
+        if (errno != ENOENT) {
+            perror("failed to open containers directory");
+        }
+
         return;
     }
-
-    printf("ID\t\tPID\tSTATUS\t\tBUNDLE\n");
 
     struct dirent *entry;
     while ((entry = readdir(containers_directory)) != NULL) {
