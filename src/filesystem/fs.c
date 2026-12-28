@@ -14,6 +14,24 @@
 
 char merged[PATH_MAX + 32];
 
+int get_containers_directory(char *buffer, const size_t buffer_size) {
+    if (!buffer || buffer_size == 0) {
+        return -1;
+    }
+
+    const char *xdg_runtime_dir_value = getenv("XDG_RUNTIME_DIR");
+
+    // check xdg_runtime_dir environment variable if set
+    if (xdg_runtime_dir_value && xdg_runtime_dir_value[0] != '\0') {
+        snprintf(buffer, buffer_size, "%s/conc", xdg_runtime_dir_value);
+        return 0;
+    }
+
+    // set default containers directory otherwise
+    snprintf(buffer, buffer_size, "/tmp/conc");
+    return 0;
+}
+
 int remove_directory(const char *path) {
     DIR *d = opendir(path);
     if (!d) {
@@ -66,9 +84,15 @@ int remove_directory(const char *path) {
 }
 
 int unmount_fs(const char *container_name) {
-    snprintf(merged, sizeof(merged), "/tmp/conc/%s/merged", container_name);
+    // resolve containers directory
+    char containers_directory[PATH_MAX];
+    if (get_containers_directory(containers_directory, sizeof(containers_directory)) < 0) {
+        return -1;
+    }
+
+    snprintf(merged, sizeof(merged), "%s/%s/merged", containers_directory, container_name);
     char base_directory[PATH_MAX];
-    snprintf(base_directory, sizeof(base_directory), "/tmp/conc/%s", container_name);
+    snprintf(base_directory, sizeof(base_directory), "%s/%s", containers_directory, container_name);
 
     // unmount merged directory
     if (umount2(merged, MNT_DETACH) == -1 && errno != EINVAL && errno != ENOENT) {
@@ -85,11 +109,17 @@ int unmount_fs(const char *container_name) {
 }
 
 int mount_overlayfs(const char *rootfs_path, const char *container_name, const int disk_limit) {
+    // resolve containers directory
+    char containers_directory[PATH_MAX];
+    if (get_containers_directory(containers_directory, sizeof(containers_directory)) < 0) {
+        return -1;
+    }
+
     char base_directory[PATH_MAX];
     char upper_directory[PATH_MAX + 32];
     char work_directory[PATH_MAX + 32];
 
-    snprintf(base_directory, sizeof(base_directory), "/tmp/conc/%s", container_name);
+    snprintf(base_directory, sizeof(base_directory), "%s/%s", containers_directory, container_name);
     snprintf(upper_directory, sizeof(upper_directory), "%s/upper", base_directory);
     snprintf(work_directory, sizeof(work_directory), "%s/work", base_directory);
     snprintf(merged, sizeof(merged), "%s/merged", base_directory);

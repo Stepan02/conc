@@ -51,10 +51,21 @@ static int container_runtime(void *arg) {
         _exit(1);
     }
 
+    // resolve containers directory
+    char containers_directory[PATH_MAX];
+    if (get_containers_directory(containers_directory, sizeof(containers_directory)) < 0) {
+        fprintf(stderr, "get containers directory\n");
+        _exit(1);
+    }
+
+    // resolve container directory
+    char container_directory[PATH_MAX * 2];
+    snprintf(container_directory, sizeof(container_directory), "%s/%s", containers_directory, container_name);
+
     // read bundle path if set
     char bundle_path[PATH_MAX] = {0};
     char container_bundle_path[PATH_MAX];
-    snprintf(container_bundle_path, sizeof(container_bundle_path), "/tmp/conc/%s/bundle-path", container_name);
+    snprintf(container_bundle_path, sizeof(container_bundle_path), "%s/bundle-path", container_directory);
 
     // read it if the file exists
     const int fd = open(container_bundle_path, O_RDONLY);
@@ -93,7 +104,7 @@ static int container_runtime(void *arg) {
         _exit(1);
     }
 
-    snprintf(merged, sizeof(merged), "/tmp/conc/%s/merged", container_name);
+    snprintf(merged, sizeof(merged), "%s/merged", container_directory);
 
     // check merged mountpoint
     if (mount(merged, merged, NULL, MS_BIND, NULL) == -1) {
@@ -602,8 +613,15 @@ static int create_container(char *argv[], int argc, int verbose_output) {
         return 1;
     }
 
+    // resolve containers directory
+    char containers_directory[PATH_MAX];
+    if (get_containers_directory(containers_directory, sizeof(containers_directory)) < 0) {
+        fprintf(stderr, "get containers directory\n");
+        return 1;
+    }
+
     // create containers root directory
-    if (mkdir("/tmp/conc", 0777) < 0 && errno != EEXIST) {
+    if (mkdir(containers_directory, 0777) < 0 && errno != EEXIST) {
         perror("failed to create containers directory");
         free_config(&config);
         return 1;
@@ -611,7 +629,7 @@ static int create_container(char *argv[], int argc, int verbose_output) {
 
     // prepare container base directory
     char base_dir[256];
-    snprintf(base_dir, sizeof(base_dir), "/tmp/conc/%s", container_name);
+    snprintf(base_dir, sizeof(base_dir), "%s/%s", containers_directory, container_name);
 
     if (mkdir(base_dir, 0755) < 0) {
         perror("failed to create base directory");
@@ -1016,9 +1034,20 @@ static int create_container(char *argv[], int argc, int verbose_output) {
 }
 
 static int start_container() {
+    // resolve containers directory
+    char containers_directory[PATH_MAX];
+    if (get_containers_directory(containers_directory, sizeof(containers_directory)) < 0) {
+        fprintf(stderr, "get containers directory\n");
+        return -1;
+    }
+
+    // resolve container directory
+    char container_directory[PATH_MAX];
+    snprintf(container_directory, sizeof(container_directory), "%s/%s", containers_directory, container_name);
+
     // connect to container sync socket
     char socket_path[512];
-    snprintf(socket_path, sizeof(socket_path), "/tmp/conc/%s/sync.sock", container_name);
+    snprintf(socket_path, sizeof(socket_path), "%s/sync.sock", container_directory);
 
     const int socket_fd = socket(AF_UNIX, SOCK_STREAM, 0);
     if (socket_fd < 0) {
@@ -1045,7 +1074,7 @@ static int start_container() {
 
     // load shell mode from shell-mode file
     char shell_mode_path[512];
-    snprintf(shell_mode_path, sizeof(shell_mode_path), "/tmp/conc/%s/shell-mode", container_name);
+    snprintf(shell_mode_path, sizeof(shell_mode_path), "%s/shell-mode", container_directory);
 
     int shell_mode = 0;
     const int shell_mode_fd = open(shell_mode_path, O_RDONLY);
@@ -1059,7 +1088,7 @@ static int start_container() {
 
     // load console width and height from console-size file
     char console_size_path[512];
-    snprintf(console_size_path, sizeof(console_size_path), "/tmp/conc/%s/console-size", container_name);
+    snprintf(console_size_path, sizeof(console_size_path), "%s/console-size", container_directory);
 
     int console_height = 0;
     int console_width = 0;
@@ -1243,9 +1272,20 @@ static int start_container() {
 }
 
 static int kill_container(const int signal_number) {
+    // resolve containers directory
+    char containers_directory[PATH_MAX];
+    if (get_containers_directory(containers_directory, sizeof(containers_directory)) < 0) {
+        fprintf(stderr, "get containers directory\n");
+        return 1;
+    }
+
+    // resolve container directory
+    char container_directory[PATH_MAX];
+    snprintf(container_directory, sizeof(container_directory), "%s/%s", containers_directory, container_name);
+
     // get container pid
     char container_pid_path[512];
-    snprintf(container_pid_path, sizeof(container_pid_path), "/tmp/conc/%s/container.pid", container_name);
+    snprintf(container_pid_path, sizeof(container_pid_path), "%s/container.pid", container_directory);
 
     const int fd = open(container_pid_path, O_RDONLY);
     if (fd < 0) {
@@ -1274,9 +1314,16 @@ static int kill_container(const int signal_number) {
 }
 
 static int delete_container() {
-    // check whether the container exists
-    char container_directory[512];
-    snprintf(container_directory, sizeof(container_directory), "/tmp/conc/%s", container_name);
+    // resolve containers directory
+    char containers_directory[PATH_MAX];
+    if (get_containers_directory(containers_directory, sizeof(containers_directory)) < 0) {
+        fprintf(stderr, "get containers directory\n");
+        return 1;
+    }
+
+    // resolve container directory
+    char container_directory[PATH_MAX];
+    snprintf(container_directory, sizeof(container_directory), "%s/%s", containers_directory, container_name);
 
     if (access(container_directory, F_OK) < 0) {
         fprintf(stderr, "container does not exist\n");
@@ -1325,10 +1372,18 @@ static state_t get_container_state() {
     // create state object
     state_t state = {0};
 
-    // check whether the container exists
-    char container_directory[512];
-    snprintf(container_directory, sizeof(container_directory), "/tmp/conc/%s", container_name);
+    // resolve containers directory
+    char containers_directory[PATH_MAX];
+    if (get_containers_directory(containers_directory, sizeof(containers_directory)) < 0) {
+        fprintf(stderr, "get containers directory\n");
+        _exit(1);
+    }
 
+    // resolve container directory
+    char container_directory[PATH_MAX];
+    snprintf(container_directory, sizeof(container_directory), "%s/%s", containers_directory, container_name);
+
+    // check whether the container exists
     if (access(container_directory, F_OK) < 0) {
         fprintf(stderr, "container does not exist\n");
         _exit(1);
@@ -1351,7 +1406,7 @@ static state_t get_container_state() {
     snprintf(container_bundle_path, sizeof(container_bundle_path), "%s/bundle-path", container_directory);
 
     char container_paused_file_path[PATH_MAX];
-    snprintf(container_paused_file_path, sizeof(container_paused_file_path), "/tmp/conc/%s/paused", container_name);
+    snprintf(container_paused_file_path, sizeof(container_paused_file_path), "%s/paused", container_directory);
 
     // get container oci version
     if (access(container_oci_version_path, F_OK) == 0) {
@@ -1434,9 +1489,20 @@ static state_t get_container_state() {
 }
 
 static int set_container_state(const int state) {
+    // resolve containers directory
+    char containers_directory[PATH_MAX];
+    if (get_containers_directory(containers_directory, sizeof(containers_directory)) < 0) {
+        fprintf(stderr, "get containers directory\n");
+        return 1;
+    }
+
+    // resolve container directory
+    char container_directory[PATH_MAX];
+    snprintf(container_directory, sizeof(container_directory), "%s/%s", containers_directory, container_name);
+
     // get container pid
     char container_pid_path[512];
-    snprintf(container_pid_path, sizeof(container_pid_path), "/tmp/conc/%s/container.pid", container_name);
+    snprintf(container_pid_path, sizeof(container_pid_path), "%s/container.pid", container_directory);
 
     const int fd = open(container_pid_path, O_RDONLY);
     if (fd < 0) {
@@ -1463,7 +1529,7 @@ static int set_container_state(const int state) {
     }
 
     char container_paused_file_path[PATH_MAX];
-    snprintf(container_paused_file_path, sizeof(container_paused_file_path), "/tmp/conc/%s/paused", container_name);
+    snprintf(container_paused_file_path, sizeof(container_paused_file_path), "%s/paused", container_directory);
 
     // create paused file if the container is paused
     if (state == 1) {
@@ -1485,10 +1551,17 @@ static int set_container_state(const int state) {
 }
 
 static void list_containers() {
+    // resolve containers directory
+    char containers_directory[PATH_MAX];
+    if (get_containers_directory(containers_directory, sizeof(containers_directory)) < 0) {
+        fprintf(stderr, "get containers directory\n");
+        return;
+    }
+
     printf("ID\t\tPID\tSTATUS\t\tBUNDLE\n");
 
-    DIR *containers_directory = opendir("/tmp/conc");
-    if (!containers_directory) {
+    DIR *directory = opendir(containers_directory);
+    if (!directory) {
         // nonexistent containers directory means no containers exists
         if (errno != ENOENT) {
             perror("failed to open containers directory");
@@ -1498,7 +1571,7 @@ static void list_containers() {
     }
 
     struct dirent *entry;
-    while ((entry = readdir(containers_directory)) != NULL) {
+    while ((entry = readdir(directory)) != NULL) {
         // skip . and ..
         if (strcmp(entry->d_name, ".") == 0 || strcmp(entry->d_name, "..") == 0) {
             continue;
@@ -1521,7 +1594,7 @@ static void list_containers() {
                state.bundle_path);
     }
 
-    closedir(containers_directory);
+    closedir(directory);
 }
 
 int main(const int argc, char *argv[]) {
