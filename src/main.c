@@ -259,9 +259,9 @@ static int container_runtime(void *arg) {
 
     // set scheduler policy if set
     if (config->scheduler.policy != NULL) {
-        const struct sched_param sched_param = { .sched_priority = config->scheduler.priority };
+        const struct sched_param sched_param = {.sched_priority = config->scheduler.priority};
         if (set_scheduler_policy(getpid(), config->scheduler.policy, config->scheduler.runtime, config->scheduler.deadline,
-            config->scheduler.period, config->scheduler.flags, &sched_param) < 0) {
+                                 config->scheduler.period, config->scheduler.flags, &sched_param) < 0) {
             _exit(1);
         }
     }
@@ -461,7 +461,7 @@ static int container_runtime(void *arg) {
     // init syscall blacklist if set
     if (config->seccomp.default_action && config->seccomp.default_action[0] != '\0' && config->seccomp.syscalls_count > 0) {
         notify_fd = setup_syscall_filter(config->seccomp.default_action, config->seccomp.default_errno, config->seccomp.syscalls,
-            config->seccomp.syscalls_count, config->seccomp.architectures, config->seccomp.architectures_count);
+                                         config->seccomp.syscalls_count, config->seccomp.architectures, config->seccomp.architectures_count);
 
         // -1 = blacklist fail, -2 = no user notif set
         if (notify_fd == -1) {
@@ -842,7 +842,7 @@ static int create_container(char *argv[], int argc, int verbose_output) {
     }
 
     // clone child
-    uintptr_t child_args[3] = {(uintptr_t) & config, sync_sockets[1], slave_fd};
+    uintptr_t child_args[3] = {(uintptr_t) &config, sync_sockets[1], slave_fd};
     const pid_t child_pid = clone(container_runtime, child_stack + sizeof(child_stack), config.namespaces | SIGCHLD, child_args);
 
     if (child_pid == -1) {
@@ -1271,6 +1271,239 @@ static int start_container() {
     return 0;
 }
 
+static int execute_container_command(char **command) {
+    // resolve containers directory
+    char containers_directory[PATH_MAX];
+    if (get_containers_directory(containers_directory, sizeof(containers_directory)) < 0) {
+        fprintf(stderr, "get containers directory\n");
+        return 1;
+    }
+
+    // resolve container directory
+    char container_directory[PATH_MAX];
+    snprintf(container_directory, sizeof(container_directory), "%s/%s", containers_directory, container_name);
+
+    // get container pid
+    char container_pid_path[512];
+    snprintf(container_pid_path, sizeof(container_pid_path), "%s/container.pid", container_directory);
+
+    const int fd = open(container_pid_path, O_RDONLY);
+    if (fd < 0) {
+        perror("container is not running");
+        return 1;
+    }
+
+    char pid_buffer[32] = {0};
+    const ssize_t bytes = read(fd, pid_buffer, sizeof(pid_buffer) - 1);
+    close(fd);
+
+    if (bytes <= 0) {
+        fprintf(stderr, "read container pid\n");
+        return 1;
+    }
+
+    errno = 0;
+    char *end = NULL;
+    const long pid = strtol(pid_buffer, &end, 10);
+    if (errno != 0 || end == pid_buffer || pid <= 0) {
+        fprintf(stderr, "invalid container pid\n");
+        return 1;
+    }
+
+    // read /proc/<pid>/ns entries
+    char container_namespaces_path[PATH_MAX];
+    snprintf(container_namespaces_path, sizeof(container_namespaces_path), "/proc/%ld/ns", pid);
+
+    DIR *directory = opendir(container_namespaces_path);
+    if (!directory) {
+        perror("failed to open container procfs directory");
+        return 1;
+    }
+
+    char **used_namespaces = NULL;
+    size_t namespaces_count = 0;
+    size_t namespaces_capacity = 0;
+
+    struct dirent *entry;
+    while ((entry = readdir(directory)) != NULL) {
+        // skip . and ..
+        if (strcmp(entry->d_name, ".") == 0 || strcmp(entry->d_name, "..") == 0) {
+            continue;
+        }
+
+        if (namespaces_count == namespaces_capacity) {
+            // increment namespaces buffer capacity non-linearly to avoid frequent buffer reallocations
+            size_t next_capacity = namespaces_capacity ? namespaces_capacity * 2 : 16;
+            char **buffer = realloc(used_namespaces, next_capacity * sizeof(*buffer));
+
+            if (!buffer) {
+                perror("realloc used namespaces buffer");
+
+                for (size_t i = 0; i < namespaces_count; i++) {
+                    free(used_namespaces[i]);
+                }
+
+                free(used_namespaces);
+                closedir(directory);
+
+                return 1;
+            }
+
+            used_namespaces = buffer;
+            namespaces_capacity = next_capacity;
+        }
+
+        // add current namespace to used namespaces
+        char *current_namespace = strdup(entry->d_name);
+        if (!current_namespace) {
+            perror("strdup namespace");
+
+            for (size_t i = 0; i < namespaces_count; i++) {
+                free(used_namespaces[i]);
+            }
+
+            free(used_namespaces);
+            closedir(directory);
+
+            return 1;
+        }
+
+        used_namespaces[namespaces_count++] = current_namespace;
+    }
+
+    closedir(directory);
+
+    // user namespace must be set first if present
+    if (namespaces_count > 0) {
+        for (size_t i = 0; i < namespaces_count; i++) {
+            // swap used namespaces index 0 with user namespace current index
+            if (strcmp(used_namespaces[i], "user") == 0) {
+                char *previous_namespace = used_namespaces[0];
+                used_namespaces[0] = used_namespaces[i];
+                used_namespaces[i] = previous_namespace;
+                break;
+            }
+        }
+    }
+
+    // set used namespaces
+    for (size_t i = 0; i < namespaces_count; i++) {
+        // some namespaces might be already applied therefore we compare and attach missing namespaces
+        char current_namespaces[PATH_MAX];
+        char target_namespaces[PATH_MAX];
+        struct stat current_namespaces_stat;
+        struct stat target_namespaces_stat;
+
+        snprintf(current_namespaces, sizeof(current_namespaces), "/proc/self/ns/%s", used_namespaces[i]);
+        snprintf(target_namespaces, sizeof(target_namespaces), "/proc/%ld/ns/%s", pid, used_namespaces[i]);
+
+        // ignore applied namespace
+        if (stat(current_namespaces, &current_namespaces_stat) == 0 &&
+            stat(target_namespaces, &target_namespaces_stat) == 0 &&
+            current_namespaces_stat.st_dev == target_namespaces_stat.st_dev &&
+            current_namespaces_stat.st_ino == target_namespaces_stat.st_ino) {
+            continue;
+        }
+
+        const int namespace_fd = open(target_namespaces, O_RDONLY | O_CLOEXEC);
+        if (namespace_fd < 0) {
+            continue;
+        }
+
+        if (setns(namespace_fd, 0) < 0) {
+            fprintf(stderr, "failed to apply %s namespace\n", used_namespaces[i]);
+
+            close(namespace_fd);
+            continue;
+        }
+
+        close(namespace_fd);
+    }
+
+    // read container root path from /proc/<pid>/root
+    char target_root_path[PATH_MAX];
+    snprintf(target_root_path, sizeof(target_root_path), "/proc/%ld/root", pid);
+
+    const int root_fd = open(target_root_path, O_PATH | O_DIRECTORY | O_CLOEXEC);
+
+    // chroot to the container rootfs
+    if (root_fd < 0 ||
+        fchdir(root_fd) < 0 ||
+        chroot(".") < 0) {
+        if (root_fd >= 0) {
+            close(root_fd);
+        }
+
+        fprintf(stderr, "failed to chroot to container\n");
+        for (size_t i = 0; i < namespaces_count; i++) {
+            free(used_namespaces[i]);
+        }
+
+        free(used_namespaces);
+        return 1;
+    }
+
+    // change directory to container rootfs
+    if (chdir("/") < 0) {
+        fprintf(stderr, "failed to chdir to container\n");
+
+        close(root_fd);
+        for (size_t i = 0; i < namespaces_count; i++) {
+            free(used_namespaces[i]);
+        }
+
+        free(used_namespaces);
+        return 1;
+    }
+
+    close(root_fd);
+
+    for (size_t i = 0; i < namespaces_count; i++) {
+        free(used_namespaces[i]);
+    }
+
+    free(used_namespaces);
+
+    // execute command in the container
+    const pid_t container_pid = fork();
+    if (container_pid < 0) {
+        perror("fork");
+        return 1;
+    }
+
+    if (container_pid == 0) {
+        // change to the container root directory
+        if (chdir("/") < 0) {
+            _exit(1);
+        }
+
+        // execute the command
+        execve(command[0], command, environ);
+
+        // exit on error
+        fprintf(stderr, "failed to execute %s: %s\n", command[0], strerror(errno));
+        _exit(127);
+    }
+
+    int status = 0;
+    while (waitpid(container_pid, &status, 0) < 0) {
+        if (errno != EINTR) {
+            perror("waitpid");
+            return 1;
+        }
+    }
+
+    if (WIFEXITED(status)) {
+        return WEXITSTATUS(status);
+    }
+
+    if (WIFSIGNALED(status)) {
+        return 128 + WTERMSIG(status);
+    }
+
+    return 1;
+}
+
 static int kill_container(const int signal_number) {
     // resolve containers directory
     char containers_directory[PATH_MAX];
@@ -1656,6 +1889,18 @@ int main(const int argc, char *argv[]) {
         // start container
         snprintf(container_name, sizeof(container_name), "%s", argv[2]);
         return start_container();
+    }
+
+    // exec command
+    if (strcmp(argv[1], "exec") == 0) {
+        if (argc < 4) {
+            fprintf(stderr, "missing container name or command\n");
+            return 1;
+        }
+
+        snprintf(container_name, sizeof(container_name), "%s", argv[2]);
+
+        return execute_container_command(&argv[3]);
     }
 
     // kill command
