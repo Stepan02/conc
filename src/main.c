@@ -1407,14 +1407,31 @@ static int execute_container_command(char **command) {
 
         const int namespace_fd = open(target_namespaces, O_RDONLY | O_CLOEXEC);
         if (namespace_fd < 0) {
-            continue;
+            const int open_errno = errno;
+            fprintf(stderr, "failed to open namespace fd for %s namespace: %s\n", used_namespaces[i], strerror(open_errno));
+
+            for (size_t j = 0; j < namespaces_count; j++) {
+                free(used_namespaces[j]);
+            }
+
+            free(used_namespaces);
+
+            return 1;
         }
 
         if (setns(namespace_fd, 0) < 0) {
-            fprintf(stderr, "failed to apply %s namespace\n", used_namespaces[i]);
+            // abort on fail to avoid partial isolation
+            const int setns_errno = errno;
+            fprintf(stderr, "failed to apply %s namespace: %s\n", used_namespaces[i], strerror(setns_errno));
 
             close(namespace_fd);
-            continue;
+            for (size_t j = 0; j < namespaces_count; j++) {
+                free(used_namespaces[j]);
+            }
+
+            free(used_namespaces);
+
+            return 1;
         }
 
         close(namespace_fd);
