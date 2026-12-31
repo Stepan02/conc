@@ -42,7 +42,7 @@ static int container_runtime(void *arg) {
     const int slave_fd = (int)args[2];
 
     if (mount(NULL, "/", NULL, MS_REC | MS_PRIVATE, NULL) == -1) {
-        perror("mount MS_PRIVATE");
+        perror("mount root");
     }
 
     char sync_pipe;
@@ -565,8 +565,6 @@ static int container_runtime(void *arg) {
     execvp(config->command[0], config->command);
     perror("execvp");
     _exit(1);
-
-    return 0;
 }
 
 static int create_container(char *argv[], int argc, int verbose_output) {
@@ -853,7 +851,7 @@ static int create_container(char *argv[], int argc, int verbose_output) {
     close(sync_sockets[1]);
 
     // save container pid
-    char container_pid_path[512];
+    char container_pid_path[PATH_MAX];
     snprintf(container_pid_path, sizeof(container_pid_path), "%s/container.pid", base_dir);
     FILE *f_pid = fopen(container_pid_path, "w");
 
@@ -1284,7 +1282,7 @@ static int execute_container_command(char **command) {
     snprintf(container_directory, sizeof(container_directory), "%s/%s", containers_directory, container_name);
 
     // get container pid
-    char container_pid_path[512];
+    char container_pid_path[PATH_MAX];
     snprintf(container_pid_path, sizeof(container_pid_path), "%s/container.pid", container_directory);
 
     const int fd = open(container_pid_path, O_RDONLY);
@@ -1521,6 +1519,76 @@ static int execute_container_command(char **command) {
     return 1;
 }
 
+static int list_container_processes() {
+    // resolve containers directory
+    char containers_directory[PATH_MAX];
+    if (get_containers_directory(containers_directory, sizeof(containers_directory)) < 0) {
+        fprintf(stderr, "get containers directory\n");
+        return 1;
+    }
+
+    // resolve container directory
+    char container_directory[PATH_MAX];
+    snprintf(container_directory, sizeof(container_directory), "%s/%s", containers_directory, container_name);
+
+    // get container pid
+    char container_pid_path[PATH_MAX];
+    snprintf(container_pid_path, sizeof(container_pid_path), "%s/container.pid", container_directory);
+
+    const int fd = open(container_pid_path, O_RDONLY);
+    if (fd < 0) {
+        perror("container is not running");
+        return 1;
+    }
+
+    char pid_buffer[32] = {0};
+    const ssize_t bytes = read(fd, pid_buffer, sizeof(pid_buffer) - 1);
+    close(fd);
+
+    if (bytes <= 0) {
+        fprintf(stderr, "read container pid\n");
+        return 1;
+    }
+
+    const pid_t pid = (pid_t) strtol(pid_buffer, NULL, 10);
+
+    // verify the container is running by sending signal 0 (https://man7.org/linux/man-pages/man2/kill.2.html)
+    if (kill(pid, 0) != 0) {
+        perror("failed to get processes");
+        return 1;
+    }
+
+    // read init process from cmdline file
+    char cmdline_path[PATH_MAX];
+    snprintf(cmdline_path, sizeof(cmdline_path), "/proc/%d/cmdline", (int)pid);
+
+    const int cmdline_fd = open(cmdline_path, O_RDONLY);
+    if (cmdline_fd < 0) {
+        perror("open cmdline");
+        return 1;
+    }
+
+    char command[4096];
+    const ssize_t r = read(cmdline_fd, command, sizeof(command) - 1);
+    close(cmdline_fd);
+
+    if (r <= 0) {
+        printf("%-8d %s\n", (int)pid, "(unknown)");
+        return 0;
+    }
+
+    for (ssize_t i = 0; i + 1 < r; i++) {
+        if (command[i] == '\0' && i + 1 < r) {
+            command[i] = ' ';
+        }
+    }
+
+    command[r] = '\0';
+
+    printf("%-8d %s\n", (int)pid, command);
+    return 0;
+}
+
 static int kill_container(const int signal_number) {
     // resolve containers directory
     char containers_directory[PATH_MAX];
@@ -1534,7 +1602,7 @@ static int kill_container(const int signal_number) {
     snprintf(container_directory, sizeof(container_directory), "%s/%s", containers_directory, container_name);
 
     // get container pid
-    char container_pid_path[512];
+    char container_pid_path[PATH_MAX];
     snprintf(container_pid_path, sizeof(container_pid_path), "%s/container.pid", container_directory);
 
     const int fd = open(container_pid_path, O_RDONLY);
@@ -1751,7 +1819,7 @@ static int set_container_state(const int state) {
     snprintf(container_directory, sizeof(container_directory), "%s/%s", containers_directory, container_name);
 
     // get container pid
-    char container_pid_path[512];
+    char container_pid_path[PATH_MAX];
     snprintf(container_pid_path, sizeof(container_pid_path), "%s/container.pid", container_directory);
 
     const int fd = open(container_pid_path, O_RDONLY);
@@ -1918,6 +1986,18 @@ int main(const int argc, char *argv[]) {
         snprintf(container_name, sizeof(container_name), "%s", argv[2]);
 
         return execute_container_command(&argv[3]);
+    }
+
+    // ps command
+    if (strcmp(argv[1], "ps") == 0) {
+        if (argc < 3) {
+            fprintf(stderr, "missing container name\n");
+            return 1;
+        }
+
+        snprintf(container_name, sizeof(container_name), "%s", argv[2]);
+
+        return list_container_processes();
     }
 
     // kill command
