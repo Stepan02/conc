@@ -895,6 +895,28 @@ static int create_container(char *argv[], int argc, int verbose_output) {
         exit(1);
     }
 
+    // save container cgroup path
+    char cgroup_slice[PATH_MAX];
+    uid_t uid = getuid();
+
+    // rootful cgroups are located in /sys/fs/cgroup/system.slice
+    if (uid == 0) {
+        snprintf(cgroup_slice, sizeof(cgroup_slice), "/sys/fs/cgroup/system.slice/sandbox-%d.scope", child_pid);
+    } else {
+        // rootless cgroups are located in /sys/fs/cgroup/user.slice
+        snprintf(cgroup_slice, sizeof(cgroup_slice), "/sys/fs/cgroup/user.slice/user-%u.slice/user@%u.service/app.slice/sandbox-%d.scope",
+                 (unsigned int)uid, (unsigned int)uid, child_pid);
+    }
+
+    char cgroup_slice_path[PATH_MAX];
+    snprintf(cgroup_slice_path, sizeof(cgroup_slice_path), "%s/cgroup-path", base_dir);
+    FILE *cf_pid = fopen(cgroup_slice_path, "w");
+
+    if (cf_pid) {
+        fprintf(cf_pid, "%s\n", cgroup_slice);
+        fclose(cf_pid);
+    }
+
     // run createcruntime hooks
     if (config.hooks.create_runtime_count > 0) {
         for (int i = 0; i < config.hooks.create_runtime_count; i++) {
