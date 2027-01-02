@@ -913,7 +913,7 @@ static int create_container(char *argv[], int argc, int verbose_output) {
     FILE *cf_pid = fopen(cgroup_slice_path, "w");
 
     if (cf_pid) {
-        fprintf(cf_pid, "%s\n", cgroup_slice);
+        fprintf(cf_pid, "%s", cgroup_slice);
         fclose(cf_pid);
     }
 
@@ -1553,61 +1553,57 @@ static int list_container_processes() {
     char container_directory[PATH_MAX];
     snprintf(container_directory, sizeof(container_directory), "%s/%s", containers_directory, container_name);
 
-    // get container pid
-    char container_pid_path[PATH_MAX];
-    snprintf(container_pid_path, sizeof(container_pid_path), "%s/container.pid", container_directory);
+    // get container cgroup path from cgroup-path file
+    char container_cgroup_path[PATH_MAX];
 
-    const int fd = open(container_pid_path, O_RDONLY);
+    char container_cgroup_file_path[PATH_MAX];
+    snprintf(container_cgroup_file_path, sizeof(container_cgroup_file_path), "%s/cgroup-path", container_directory);
+
+    const int fd = open(container_cgroup_file_path, O_RDONLY);
     if (fd < 0) {
         perror("container is not running");
         return 1;
     }
 
-    char pid_buffer[32] = {0};
-    const ssize_t bytes = read(fd, pid_buffer, sizeof(pid_buffer) - 1);
+    char cgroup_buffer[PATH_MAX] = {0};
+    const ssize_t bytes = read(fd, cgroup_buffer, sizeof(cgroup_buffer) - 1);
     close(fd);
 
     if (bytes <= 0) {
-        fprintf(stderr, "read container pid\n");
+        fprintf(stderr, "read container cgroup path\n");
         return 1;
     }
 
-    const pid_t pid = (pid_t) strtol(pid_buffer, NULL, 10);
+    snprintf(container_cgroup_path, sizeof(container_cgroup_path), "%s/cgroup.procs", cgroup_buffer);
 
-    // verify the container is running by sending signal 0 (https://man7.org/linux/man-pages/man2/kill.2.html)
-    if (kill(pid, 0) != 0) {
-        perror("failed to get processes");
+    // read container pids from cgroup.procs file
+    FILE *procs_file = fopen(container_cgroup_path, "r");
+    if (!procs_file) {
+        perror("open cgroup.procs");
         return 1;
     }
 
-    // read init process from cmdline file
-    char cmdline_path[PATH_MAX];
-    snprintf(cmdline_path, sizeof(cmdline_path), "/proc/%d/cmdline", (int)pid);
+    printf("PID\n");
 
-    const int cmdline_fd = open(cmdline_path, O_RDONLY);
-    if (cmdline_fd < 0) {
-        perror("open cmdline");
-        return 1;
-    }
+    // print all pids per line
+    char line[64];
+    while (fgets(line, sizeof(line), procs_file) != NULL) {
+        // strip newline
+        line[strcspn(line, "\r\n")] = '\0';
 
-    char command[4096];
-    const ssize_t r = read(cmdline_fd, command, sizeof(command) - 1);
-    close(cmdline_fd);
+        // convert string to pid_t
+        const pid_t pid = (pid_t)strtol(line, NULL, 10);
 
-    if (r <= 0) {
-        printf("%-8d %s\n", (int)pid, "(unknown)");
-        return 0;
-    }
-
-    for (ssize_t i = 0; i + 1 < r; i++) {
-        if (command[i] == '\0' && i + 1 < r) {
-            command[i] = ' ';
+        // ignore invalid pids
+        if (pid <= 0) {
+            continue;
         }
+
+        printf("%d\n", pid);
     }
 
-    command[r] = '\0';
+    fclose(procs_file);
 
-    printf("%-8d %s\n", (int)pid, command);
     return 0;
 }
 
